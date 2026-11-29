@@ -95,7 +95,7 @@ for (const id of ids){
   const tool=source?.runner==='node'&&!source.files.some(x=>/\.[mc]?tsx?$/.test(x))?[]:['node','api'].includes(source?.runner)?['tsx@4.20.6']:['vitest@3.2.4'];
   const pkg=build?[]:source?[...tool,...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
   row.packageSpecs=pkg;
-  const installBudget=build&&arch==='arm64'&&(['build-uptime-kuma','build-fluent-reader','build-fluent-processes'].includes(id)||(id==='build-caprine'&&bins.counts))?600000:build?240000:150000;
+  const installBudget=build&&arch==='arm64'&&['build-uptime-kuma','build-fluent-reader','build-fluent-processes','build-caprine'].includes(id)?720000:build?360000:180000;
   row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,installBudget);
   row.lockSha=sha(path.join(installDir,'package-lock.json'));
   if(!lockfiles[row.lockSha])lockfiles[row.lockSha]=require('node:zlib').gzipSync(fs.readFileSync(path.join(installDir,'package-lock.json'))).toString('base64');
@@ -111,8 +111,16 @@ for (const id of ids){
    if(metrics.arch!==arch)throw Error('non-native runtime');
    return {v,round,wall,...metrics};
   };
+  if(process.env.STUDY==='cohort-dual'){
+   phase='cohort experiment';const setup={...row};rows.pop();
+   for(const study of ['snapshot-proxy','rollup-cohort']){
+    const r={...setup,study,diagnostics:{},samples:[]};rows.push(r);
+    try {require('./study.cjs')({arch,bins,build,dir,exe,hashes,id,installDir,row:r,run,safeEnv,sha,study});r.status='ok';}
+    catch(e){r.status='failed';r.phase=phase;r.error=e.message;}save();
+   }continue;
+  }
   if(['snapshot-proxy','snapshot-exact','rollup-cohort'].includes(process.env.STUDY)){
-   phase='cohort experiment';require('./study.cjs')({arch,bins,build,dir,exe,hashes,id,installDir,row,run,safeEnv,sha});
+   phase='cohort experiment';require('./study.cjs')({arch,bins,build,dir,exe,hashes,id,installDir,row,run,safeEnv,sha,study:process.env.STUDY});
    row.status='ok';continue;
   }
   if(process.env.OPS_ROLLUP_PAIR==='1'){

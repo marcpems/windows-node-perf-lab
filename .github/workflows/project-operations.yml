@@ -10,7 +10,7 @@ on:
         description: release, x64-pair or matched
         required: true
         type: choice
-        options: [release, x64-pair, matched, parser-pair, native-counts, profiles-release, rollup-release, snapshot-proxy, snapshot-exact, rollup-cohort]
+        options: [release, x64-pair, matched, parser-pair, native-counts, profiles-release, rollup-release, snapshot-proxy, snapshot-exact, rollup-cohort, cohort-dual]
         default: release
       architectures:
         description: Native standard hosted runners to use
@@ -64,11 +64,12 @@ jobs:
           $ErrorActionPreference='Stop'
           $arch=$env:ARCH
           New-Item -ItemType Directory bins|Out-Null
-          if($env:VARIANTS -in @('release','profiles-release','rollup-release','rollup-cohort')){
+          if($env:VARIANTS -in @('release','profiles-release','rollup-release','rollup-cohort','cohort-dual')){
             $hash=@{arm64='00edc356a01d7fe586beebe7519bb1acdff9dd62064ce4cf12ff1ed4a8d1810e';x64='f5109dc868ec38703ad8f305e0aceece717cb60d4889873f434017af4e96cccb'}
             curl.exe -fsSL --retry 2 -o bins\release.exe "https://nodejs.org/dist/v26.13.1/win-$arch/node.exe"
             if ($LASTEXITCODE -ne 0 -or (Get-FileHash bins\release.exe).Hash -ne $hash[$arch]) {throw 'release verification failed'}
-          } elseif($env:VARIANTS -eq 'x64-pair' -and $arch -eq 'x64') {
+          }
+          if($env:VARIANTS -eq 'x64-pair' -and $arch -eq 'x64') {
             # Public fork artifacts require a token scoped to that repository; see manual transfer option.
             foreach($item in @(@('stock','46140915336','stock','13FC8E1ADD732F4EE5EADBDEF3931009C042F7F223EFA80CC32FFEFE327F17AB'),@('split','46151004088','split','7ACF22C093DC473A3A57FD3762C40B166324E43504EFF081C7F950AEADCBA43B'))){
               gh run download $item[1] -R marcpems/node -n $item[2] -D "$env:RUNNER_TEMP\$($item[0])"
@@ -76,9 +77,9 @@ jobs:
               Copy-Item "$env:RUNNER_TEMP\$($item[0])\node.exe" "bins\$($item[0]).exe"
               if((Get-FileHash "bins\$($item[0]).exe").Hash -ne $item[3]){throw 'control hash mismatch'}
             }
-          } else {
+          } elseif($env:VARIANTS -notin @('release','profiles-release','rollup-release','rollup-cohort')) {
             $catalog=Get-Content project-operations\controls.json -Raw|ConvertFrom-Json -AsHashtable
-            $names=if($env:VARIANTS -eq 'snapshot-proxy'){@('stock')}elseif($env:VARIANTS -eq 'snapshot-exact'){@('baseline','candidate')}elseif($env:VARIANTS -eq 'native-counts'){@('counts')}elseif($env:VARIANTS -eq 'parser-pair'){@('stock','parser')}else{@('stock','split','parser')}
+            $names=if($env:VARIANTS -in @('snapshot-proxy','cohort-dual')){@('stock')}elseif($env:VARIANTS -eq 'snapshot-exact'){@('baseline','candidate')}elseif($env:VARIANTS -eq 'native-counts'){@('counts')}elseif($env:VARIANTS -eq 'parser-pair'){@('stock','parser')}else{@('stock','split','parser')}
             foreach($n in $names){
               $item=$catalog[$arch][$n]
               if(!$item -or $item.sha256 -notmatch '^[a-fA-F0-9]{64}$'){throw "Missing verified $arch $n catalog checksum"}
