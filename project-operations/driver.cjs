@@ -10,14 +10,19 @@ const rows=[],machine={arch,cpu:os.cpus()[0].model,logical:os.cpus().length,os:o
 const sha = p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 function cmd(exe,args,cwd,timeout,env=safeEnv){
  const t=performance.now(),p=spawnSync(exe,args,{cwd,timeout,env,encoding:'utf8',maxBuffer:5e6});
+ if(p.error?.code==='ETIMEDOUT'&&Number.isInteger(p.pid)&&p.pid>0&&process.env.GITHUB_ACTIONS==='true'){
+  const kill=`$all=Get-CimInstance Win32_Process;$todo=@(${p.pid});$keep=@();while($todo.Count){$next=@($all|Where-Object {$_.ParentProcessId -in $todo -and $_.ProcessId -notin $keep}|ForEach-Object ProcessId);$keep+=@($todo);$todo=$next};foreach($n in $keep){if($n -ne ${p.pid}){Stop-Process -Id $n -Force -ErrorAction SilentlyContinue}}`;
+  spawnSync('pwsh',['-NoProfile','-NonInteractive','-Command',kill],{timeout:10000,env:safeEnv});
+ }
  if(p.status!==0) throw Error(`${p.error?.message||p.status}: ${String(p.stderr||p.stdout).slice(-2000)}`);
  return performance.now()-t;
 }
 const bins=process.env.OPS_EXE_MAP?JSON.parse(process.env.OPS_EXE_MAP):Object.fromEntries(fs.readdirSync('bins').filter(x=>x.endsWith('.exe')).map(x=>[x.slice(0,-4),path.resolve('bins',x)]));
 const vars=Object.keys(bins).filter(x=>x!=='counts').sort();if(!vars.length&&!bins.counts)throw Error('missing runtimes');
+const hashes=Object.fromEntries(Object.entries(bins).map(([v,p])=>[v,sha(p)]));
 const exe=path.join(basedir,'runtime','node.exe');fs.mkdirSync(path.dirname(exe),{recursive:true});
 const save=()=>{
- const data=Buffer.from(JSON.stringify({version:2,machine,variants:Object.fromEntries(Object.entries(bins).map(([v,p])=>[v,sha(p)])),rows}));
+ const data=Buffer.from(JSON.stringify({version:2,machine,variants:hashes,rows}));
  const k=crypto.randomBytes(32),iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',k,iv),ct=Buffer.concat([c.update(data),c.final()]);
  fs.writeFileSync('samples.enc',JSON.stringify({iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),key:crypto.publicEncrypt({key:fs.readFileSync(path.join(root,'public.pem')),oaepHash:'sha256'},k).toString('base64'),data:ct.toString('base64')}));
 };
@@ -25,13 +30,24 @@ for (const id of ids){
  let row={id,samples:[],diagnostics:{}},phase='setup';rows.push(row);
  const dir=path.join(basedir,id);
  try{
+  const volume=fs.statfsSync(basedir);if(volume.bavail*volume.bsize<3*1024**3)throw Error('below 3 GiB disk reserve; not starting operation');
   fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({name:'operation-sample',version:'1.0.0',private:true}));
   const source=sources[id],build=builds[id];let installDir=dir;
   if(build){
    if(!/^[\w.-]+\/[\w.-]+$/.test(build.repo)||!/^[0-9a-f]{40}$/.test(build.sha))throw Error('invalid checkout');
    row.source=build;phase='source checkout';cmd('curl.exe',['-fsSL','--max-time','60','--max-filesize','100000000','-o','source.zip',`https://codeload.github.com/${build.repo}/zip/${build.sha}`],dir,65000);
    cmd('python',[path.join(root,'extract.py'),'source.zip','checkout'],dir,60000);
-   installDir=path.join(dir,'checkout');fs.writeFileSync(path.join(dir,'build-operation.json'),JSON.stringify(build));phase='locked installation';
+   installDir=path.join(dir,'checkout');fs.writeFileSync(path.join(dir,'build-operation.cjs'),'module.exports='+JSON.stringify(build));phase='locked installation';
+   if(build.replaceMirrors){
+    const f=path.join(installDir,'package-lock.json'),lock=JSON.parse(fs.readFileSync(f)),replacements=new Map();row.originalLockSha=sha(f);
+    for(const [k,v] of Object.entries(lock.packages||{})){
+     if(!v.resolved||!v.integrity||!build.replaceMirrors.includes(new URL(v.resolved).hostname))continue;
+     const pkg=v.name||k.split('node_modules/').pop(),last=pkg.split('/').pop();
+     if(!/^[@\w/.-]+$/.test(pkg)||!/^[\w.-]+$/.test(v.version))throw Error('invalid locked mirror package');
+     replacements.set(v.resolved,`https://registry.npmjs.org/${pkg}/-/${last}-${v.version}.tgz`);
+    }
+    const remap=o=>{if(!o||typeof o!=='object')return;if(replacements.has(o.resolved)&&o.integrity)o.resolved=replacements.get(o.resolved);Object.values(o).forEach(remap);};remap(lock);fs.writeFileSync(f,JSON.stringify(lock));row.remappedLockedURLs=replacements.size;
+   }
   }
   if(source){
    if(!/^[\w.-]+\/[\w.-]+$/.test(source.repo)||!/^[0-9a-f]{40}$/.test(source.sha)||source.files.length>20)throw Error('source bounds');
@@ -40,7 +56,7 @@ for (const id of ids){
     const dst=path.join(dir,f);fs.mkdirSync(path.dirname(dst),{recursive:true});
     cmd('curl.exe',['-fsSL','--max-time','20','--max-filesize','100000','--retry','1','-o',dst,`https://raw.githubusercontent.com/${source.repo}/${source.sha}/${f}`],dir,46000);
    }
-   fs.writeFileSync(path.join(dir,'source-operation.json'),JSON.stringify(source));row.source=source;
+   fs.writeFileSync(path.join(dir,'source-operation.cjs'),'module.exports='+JSON.stringify(source));row.source=source;
    if(source.jestSpies)fs.writeFileSync(path.join(dir,'test-spies.mjs'),`import {vi} from 'vitest';globalThis.jest=vi;`);
    if(source.imports){const p=path.join(dir,'package.json');fs.writeFileSync(p,JSON.stringify({...JSON.parse(fs.readFileSync(p)),imports:source.imports}));}
   }
@@ -62,12 +78,14 @@ for (const id of ids){
   };
   if(bins.counts){
    phase='native JSON diagnostic';
-   fs.copyFileSync(bins.counts,exe);const m=path.join(dir,'metrics.json');fs.rmSync(m,{force:true});
-   const diag=spawnSync(exe,['tasks.cjs',id,'native'],{cwd:dir,timeout:45000,env:{...safeEnv,NODE_PERF_JSON_COUNTS:'1'},encoding:'utf8',maxBuffer:8e6});
-   if(diag.status!==0||!fs.existsSync(m)||JSON.parse(fs.readFileSync(m)).arch!==arch)throw Error('native diagnostic failed assertion or architecture');
-   const tables=String(diag.stderr).split(/\r?\n/).filter(x=>x.startsWith('NODE_PERF_JSON_V1=')).map(x=>JSON.parse(x.slice('NODE_PERF_JSON_V1='.length)));
-   if(!tables.every(t=>Array.isArray(t)&&t.every(r=>Array.isArray(r)&&r.length===9&&r.every(x=>Number.isSafeInteger(x)&&x>=0))))throw Error('invalid numeric native counters');
-   row.diagnostics.native={tables,scope:'stderr inherited by driver; subprocesses with captured stderr may be omitted'};
+   fs.copyFileSync(bins.counts,exe);const m=path.join(dir,'metrics.native');
+   const collect=(mode)=>{
+    fs.rmSync(m,{force:true});const diag=spawnSync(exe,['tasks.cjs',id,mode],{cwd:dir,timeout:build?120000:45000,env:{...safeEnv,NODE_PERF_JSON_COUNTS:'1'},encoding:'utf8',maxBuffer:8e6});
+    if(diag.status!==0||!fs.existsSync(m)||fs.readFileSync(m,'utf8')!==arch)throw Error('native diagnostic failed assertion or architecture');
+    const tables=String(diag.stderr).split(/\r?\n/).filter(x=>x.startsWith('NODE_PERF_JSON_V1=')).map(x=>JSON.parse(x.slice('NODE_PERF_JSON_V1='.length)));
+    if(!tables.every(t=>Array.isArray(t)&&t.every(r=>Array.isArray(r)&&r.length===9&&r.every(x=>Number.isSafeInteger(x)&&x>=0))))throw Error('invalid numeric native counters');return tables;
+   };
+   row.diagnostics.native={empty:collect('native-control'),tables:collect('native'),scope:'process lifetime, including startup; captured child stderr forwarded for owned synchronous child launches; other child output may be omitted'};
   }
   if(vars.length){
   phase='functional assertion';for(const v of vars)run(v,'warm',-1);
@@ -86,6 +104,8 @@ for (const id of ids){
   }
   }
   row.status='ok';
- }catch(e){row.status='failed';row.phase=phase;row.error=e.message;}finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}
+ }catch(e){row.status='failed';row.phase=phase;row.error=e.message;}finally{
+  save();try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}catch(e){row.cleanupWarning=e.code;}
+ }
  console.log(`${id}: ${row.status}`);save();
 }

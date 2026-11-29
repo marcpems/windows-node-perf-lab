@@ -18,15 +18,15 @@ if(process.argv[3]==='native'){
 }
 
 async function work(id) {
-  if(fs.existsSync('build-operation.json')){
-    const b=JSON.parse(fs.readFileSync('build-operation.json'));
+  if(fs.existsSync('build-operation.cjs')){
+    const b=require('./build-operation.cjs');
     for(const dir of b.clean)fs.rmSync(file.join('checkout',dir),{force:true,recursive:true});
     const p=require('node:child_process').spawnSync(process.execPath,b.argv,{cwd:file.resolve('checkout'),timeout:110000,encoding:'utf8',env:{...process.env,PATH:file.dirname(process.execPath)+';'+process.env.PATH,NODE_ENV:'production'},maxBuffer:4000000});
     if(p.status!==0)throw Error(String(p.stderr||p.stdout||p.error).slice(-1800));
     for(const out of b.outputs){const stat=fs.statSync(file.join('checkout',out));a.ok(stat.isFile()&&stat.size>100,'expected build output missing');}return;
   }
-  if(fs.existsSync('source-operation.json')&&JSON.parse(fs.readFileSync('source-operation.json')).runner!=='api'){
-    const meta=JSON.parse(fs.readFileSync('source-operation.json'));let passed=0;
+  if(fs.existsSync('source-operation.cjs')&&require('./source-operation.cjs').runner!=='api'){
+    const meta=require('./source-operation.cjs');let passed=0;
     if(meta.runner==='node'){
       const cp=require('node:child_process').spawnSync(process.execPath,['--import','tsx','--test','--test-reporter=tap',meta.test],{encoding:'utf8',timeout:30000,maxBuffer:1500000});
       if(cp.status!==0)throw Error(String(cp.stdout+cp.stderr).slice(-1800));
@@ -233,6 +233,9 @@ async function work(id) {
 }
 async function run(){
   const [id,mode] = process.argv.slice(2);
+  if(mode==='native'||mode==='native-control'){
+    if(mode==='native')await work(id);fs.writeFileSync('metrics.native',process.arch);return;
+  }
   const counts={parse:0,stringify:0,parseWide:0,stringifyWide:0}; let session;
   const post=(method,params={})=>new Promise((yes,no)=>session.post(method,params,(err,res)=>err?no(err):yes(res)));
   if(mode==='reach'){

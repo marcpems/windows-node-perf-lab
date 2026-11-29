@@ -84,6 +84,10 @@
     ],
     "outputs": [
       "dist/index.html"
+    ],
+    "replaceMirrors": [
+      "registry.npm.taobao.org",
+      "mirrors.huaweicloud.com"
     ]
   },
   "build-darkreader": {
