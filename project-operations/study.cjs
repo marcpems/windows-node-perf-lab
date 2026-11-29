@@ -16,6 +16,7 @@ module.exports=({arch,bins,build,dir,exe,hashes,id,installDir,row,run,safeEnv,sh
   const gate=row.gates[arm]=JSON.parse(cp.execFileSync(exe,['--expose-internals','-e',expr],{env,encoding:'utf8'}));
   assert.equal(gate.arch,arch);assert.equal(gate.enabled,arm!=='off');
   assert.equal(gate.snapshot,arm!=='baseline');assert.equal(gate.compiledInSnapshot.length>0,arm==='on'||arm==='candidate');
+  if(!proxy){assert.equal(arch,'arm64');assert.equal(gate.version,'v26.13.1');assert.equal(gate.codeCache,false);}
   const dest=path.join(dir,'diag-'+arm);fs.mkdirSync(dest);
   const check=run(v,'verify',-1,{...env,NODE_OPTIONS:(opts+' --require '+JSON.stringify(probe)).trim(),PROBE_DIR:dest});
   const records=fs.readdirSync(dest).flatMap(f=>fs.readFileSync(path.join(dest,f),'utf8').trim().split('\n').map(JSON.parse));
@@ -24,6 +25,7 @@ module.exports=({arch,bins,build,dir,exe,hashes,id,installDir,row,run,safeEnv,sh
  }
  const [a,b]=Object.keys(arms);const expected=row.diagnostics[a].check.passedCases;
  assert.equal(row.diagnostics[b].check.passedCases,expected);
+ assert.deepEqual(row.diagnostics[b].check.caseNames,row.diagnostics[a].check.caseNames);
  for(let i=0;i<6;i++)for(const arm of i%2?[b,a]:[a,b]){
   const v=arms[arm],sample=run(v,'time',i,cache[arm]);
   assert.equal(sample.passedCases,expected);row.samples.push({...sample,arm});

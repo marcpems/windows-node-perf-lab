@@ -66,9 +66,19 @@ for (const id of ids){
   }
   if(source){
    if(!/^[\w.-]+\/[\w.-]+$/.test(source.repo)||!/^[0-9a-f]{40}$/.test(source.sha)||source.files.length>20)throw Error('source bounds');
-   const gitSource=['unit-vscode','webui-minifier'].includes(id);
+   const pinnedBlobs=id==='unit-vscode'&&source.sha==='3559324635beb4b6f039d0f8dbc3dcacea9c0519'?{
+    'extensions/copilot/src/util/node/test/anomalyDetection.spec.ts':'6d871898f77b5c7f51136493f735bb06d653507c',
+    'extensions/copilot/src/util/common/anomalyDetection.ts':'67914e39320039ef4e9752735b66282bb7e9bda6'}:null;
+   const gitSource=!pinnedBlobs&&['unit-vscode','webui-minifier'].includes(id);
    let gitdir;
-   if(gitSource){
+   if(pinnedBlobs){
+     const oid=pinnedBlobs[f];if(!oid)throw Error('unknown prior attested path');
+     const api=`https://api.github.com/repos/${source.repo}/git/blobs/${oid}`,raw=`https://raw.githubusercontent.com/${source.repo}/${source.sha}/${f}`;
+     const hashed=()=>{const bytes=fs.readFileSync(dst);return crypto.createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')===oid;};
+     try{cmd('curl.exe',['-fsSL','--max-time','30','--max-filesize','100000','-o',dst,raw],dir,35000);if(!hashed())throw Error('source hash mismatch');}
+     catch(e){cmd('curl.exe',['-fsSL','--max-time','30','--max-filesize','100000','-H','Accept: application/vnd.github.raw+json','-o',dst,api],dir,35000);if(!hashed())throw Error('blob API hash mismatch');}
+     (row.gitBlobs??={})[f]=oid;
+   }else if(gitSource){
     gitdir=path.join(dir,'source-objects');fs.mkdirSync(gitdir);
     cmd('git',['init','-q'],gitdir,10000);
     cmd('git',['remote','add','origin',`https://github.com/${source.repo}.git`],gitdir,10000);

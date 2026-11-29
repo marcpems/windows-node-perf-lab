@@ -13,7 +13,8 @@ if(process.env.PROBE_ROLLUP==='1'){
   const compile=Module.prototype._compile,dlopen=process.dlopen;
   Module.prototype._compile=function(code,filename,...rest){
     if(typeof code==='string'&&code.includes('win32-x64-gnu')&&code.includes('win32-x64-msvc')&&code.includes('getReport'))
-      record('loader-source',{target:filename});
+      record('loader-source',{target:filename,sha256:require('node:crypto').createHash('sha256').update(code).digest('hex'),
+        mentionsRollup:/rollup/i.test(code),rollupPackage:code.includes('@rollup/rollup-'),selector:code.includes('isMingw32')});
     return Reflect.apply(compile,this,arguments);
   };
   process.dlopen=function(module,filename,...rest){

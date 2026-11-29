@@ -31,6 +31,7 @@ module.exports=({arch,dir,exe,id,installDir,row,run,safeEnv,sha})=>{
  const write=arm=>{for(const m of mods){fs.writeFileSync(m.p,m[arm]);assert.equal(sha(m.p),arm==='stock'?original:patched);}};
  write('lazy');const lazy=diag('lazy');
  assert.equal(base.check.passedCases,lazy.check.passedCases);
+ assert.deepEqual(base.check.caseNames,lazy.check.caseNames);
  const kind=(side,k)=>side.records.filter(r=>r.kind===k);
  if(!control){
   for(const p of active)assert(lazy.records.some(r=>r.target===p&&['loader-source','require'].includes(r.kind)));
