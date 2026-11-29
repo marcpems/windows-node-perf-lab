@@ -26,6 +26,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           node -e "require('node:assert/strict').equal(process.arch,'${{ matrix.arch }}')"
           npm.cmd install --ignore-scripts --include=optional --no-audit --no-fund --registry=https://registry.npmjs.org
+          node node_modules/prettier/bin/prettier.cjs --write entry.js
           node run.cjs
       - uses: actions/upload-artifact@v4
         with:
