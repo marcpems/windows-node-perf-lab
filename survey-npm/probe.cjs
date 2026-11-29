@@ -24,7 +24,7 @@ if (mode === 'mock') {
     const orig = os[key]
     os[key] = function (...args) {
       const label = key !== 'networkInterfaces' ? key :
-        /\bat getLocalAddresses \([^\n]*[\\/]definitions[\\/]definitions\.js:/.test(new Error().stack)
+        /\bgetLocalAddresses\b[^\r\n]*\([^\r\n]*[\\/]definitions[\\/]definitions\.js:/.test(new Error().stack)
           ? 'configInterfaces' : 'otherInterfaces'
       calls[label] = (calls[label] || 0) + 1
       const t = performance.now()

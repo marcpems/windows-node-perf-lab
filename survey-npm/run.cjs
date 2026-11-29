@@ -113,7 +113,8 @@ try {
       assert.equal(r.status, 0)
       if (key === 'query') assert(JSON.parse(r.stdout).length > 10)
       const d = JSON.parse(fs.readFileSync(at('diag.json')))
-      assert.equal(d.calls.configInterfaces || 0, i && key === 'query' ? 0 : 1)
+      assert.equal(d.calls.configInterfaces || 0, i && key === 'query' ? 0 : 1,
+        `${key}/${i}: ${JSON.stringify(d.calls)}`)
       report.diagnostic.push({ key, lazy: !!i, ...d })
     }
   }
