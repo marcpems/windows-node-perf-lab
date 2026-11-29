@@ -31,6 +31,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: marcpems/node
+          ref: 26ae61067b7eac9a81ed827db08c16f90266cde1
+          path: functional-test
+          sparse-checkout: |
+            deps/v8/test/mjsunit/mjsunit.js
+            deps/v8/test/mjsunit/json-two-byte-simd.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         if: inputs.arch == 'arm64'
         with:
@@ -76,6 +86,7 @@ jobs:
             if ($env:ARCH -eq 'x64' -and ($kind -eq 'stock' -or $env:VARIANT -eq 'split') -and $hash -ne $known[$kind]) {throw "unexpected binary $hash"}
             Write-Host "$kind SHA256 $hash"
             & $exe -e "const a=require('node:assert/strict');a.equal(process.arch,process.env.ARCH);a.equal(process.version,'v26.13.2-pre');const c=process.config.variables;a.ok(c.enable_thin_lto);a.ok(!c.enable_pgo_generate && !c.enable_pgo_use && !c.v8_enable_temporal_support);console.log(process.version,process.arch,process.versions.v8)"
+            & $exe -e "for(const f of process.argv.slice(1))require('node:vm').runInThisContext(require('node:fs').readFileSync(f,'utf8'),{filename:f})" functional-test\deps\v8\test\mjsunit\mjsunit.js functional-test\deps\v8\test\mjsunit\json-two-byte-simd.js
           }
           Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
           Write-Host "Runner $env:ImageOS $env:ImageVersion"
