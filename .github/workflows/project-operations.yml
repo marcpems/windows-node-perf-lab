@@ -1,0 +1,86 @@
+name: Native project operation samples
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: JSON list of space-delimited workload IDs; max 4 shards
+        required: true
+        default: '["react express typescript three svelte prettier webpack mongoose"]'
+      variants:
+        description: release, x64-pair or matched
+        required: true
+        type: choice
+        options: [release, x64-pair, matched]
+        default: release
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.make.outputs.matrix }}
+    steps:
+      - id: make
+        env:
+          SHARDS: ${{ inputs.shards }}
+          VARIANTS: ${{ inputs.variants }}
+        shell: python
+        run: |
+          import json,os,re
+          vals=json.loads(os.environ["SHARDS"])
+          assert isinstance(vals,list) and 1<=len(vals)<=4
+          assert all(isinstance(s,str) and re.fullmatch(r"[a-z0-9-]+(?: [a-z0-9-]+){0,14}",s) for s in vals)
+          m=[dict(arch=a,os=h,i=i,tasks=s) for a,h in [("arm64","windows-11-arm"),("x64","windows-2025")] for i,s in enumerate(vals) if os.environ["VARIANTS"]!="x64-pair" or a=="x64"]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: print("matrix="+json.dumps({"include":m}),file=f)
+  sample:
+    needs: plan
+    strategy:
+      max-parallel: 4
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch and verify native executable
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          VARIANTS: ${{ inputs.variants }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $arch=$env:ARCH
+          New-Item -ItemType Directory bins|Out-Null
+          if($env:VARIANTS -eq 'release'){
+            $hash=@{arm64='00edc356a01d7fe586beebe7519bb1acdff9dd62064ce4cf12ff1ed4a8d1810e';x64='f5109dc868ec38703ad8f305e0aceece717cb60d4889873f434017af4e96cccb'}
+            curl.exe -fsSL --retry 2 -o bins\release.exe "https://nodejs.org/dist/v26.13.1/win-$arch/node.exe"
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash bins\release.exe).Hash -ne $hash[$arch]) {throw 'release verification failed'}
+          } elseif($env:VARIANTS -eq 'x64-pair' -and $arch -eq 'x64') {
+            # Public fork artifacts require a token scoped to that repository; see manual transfer option.
+            foreach($item in @(@('stock','46140915336','stock','13FC8E1ADD732F4EE5EADBDEF3931009C042F7F223EFA80CC32FFEFE327F17AB'),@('split','46151004088','split','7ACF22C093DC473A3A57FD3762C40B166324E43504EFF081C7F950AEADCBA43B'))){
+              gh run download $item[1] -R marcpems/node -n $item[2] -D "$env:RUNNER_TEMP\$($item[0])"
+              if($LASTEXITCODE -ne 0){throw 'artifact download failed'}
+              Copy-Item "$env:RUNNER_TEMP\$($item[0])\node.exe" "bins\$($item[0]).exe"
+              if((Get-FileHash "bins\$($item[0]).exe").Hash -ne $item[3]){throw 'control hash mismatch'}
+            }
+          } else {throw 'Matched artifacts not configured in this revision'}
+      - name: Execute checked operations
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          TASKS: ${{ matrix.tasks }}
+        run: |
+          $ids=$env:TASKS.Split(' ')
+          node project-operations\driver.cjs $env:ARCH @ids
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: samples-${{ matrix.arch }}-${{ matrix.i }}
+          path: samples.enc
+          if-no-files-found: error
+          retention-days: 7
