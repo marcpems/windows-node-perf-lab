@@ -35,6 +35,11 @@ jobs:
         working-directory: ${{ env.NODE_SRC }}
         shell: cmd
         run: call vcbuild.bat vs2022 arm64 thin-lto no-cctest pgo-use v8temporal nobuild projgen
+      - name: Confirm x64 release builder and exact training profile
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'X64') { throw 'Wrong build host' }
+          Get-FileHash "$env:NODE_SRC\node.profdata"
+          Get-Content "$env:NODE_SRC\.used_configure_flags"
       - name: Link exact target generator
         if: matrix.variant == 'snapshot'
         working-directory: ${{ env.NODE_SRC }}
