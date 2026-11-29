@@ -42,6 +42,19 @@ function run (argv, extra = {}) {
   return { ms, status: r.status, stdout: r.stdout, stderr: r.stderr }
 }
 const compare = (a, b, label) => {
+  // Arborist's async tree load can insert the same graph edges in different
+  // orders in two *stock* runs. Compare every field, but order edge sets.
+  if (label === 'query') {
+    for (const r of [a, b]) {
+      const nodes = JSON.parse(r.stdout)
+      assert(nodes.length > 10)
+      for (const node of nodes) {
+        node.from.sort()
+        node.to.sort()
+      }
+      r.stdout = JSON.stringify(nodes)
+    }
+  }
   for (const k of ['status', 'stdout', 'stderr']) assert(a[k] === b[k], `${label}: ${k} mismatch`)
   ++report.checks
 }

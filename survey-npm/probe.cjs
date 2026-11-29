@@ -36,6 +36,14 @@ if (mode === 'mock') {
   // The full CPU profile stays in memory. Emit only classified sample counts.
   const s = new Session()
   s.connect()
+  const scriptKinds = new Map()
+  const kind = url => url === 'node:os' ? 'os' :
+    /[\\/]definitions[\\/]definitions\.js$/.test(url) ? 'config' : null
+  s.on('Debugger.scriptParsed', ({ params: { url, scriptId } }) => {
+    const k = kind(url)
+    if (k) scriptKinds.set(scriptId, k)
+  })
+  s.post('Debugger.enable')
   s.post('Profiler.enable')
   s.post('Profiler.start')
   process.on('exit', () => s.post('Profiler.stop', (err, { profile }) => {
@@ -48,14 +56,16 @@ if (mode === 'mock') {
     ticks.total = profile.samples.length
     for (let id of profile.samples) {
       const leaf = frames.get(id)
-      if (leaf.url !== 'node:os' || leaf.functionName !== 'checkError') continue
       let config = false, iface = false, label = 'otherChecked'
       for (; id; id = parents.get(id)) {
         const f = frames.get(id)
-        if (f.functionName === 'getLocalAddresses' && /[\\/]definitions[\\/]definitions\.js$/.test(f.url)) config = true
-        if (f.functionName === 'networkInterfaces' && f.url === 'node:os') iface = true
+        const k = kind(f.url) || scriptKinds.get(f.scriptId)
+        if (f.functionName === 'getLocalAddresses' && k === 'config') config = true
+        if (f.functionName === 'networkInterfaces' && k === 'os') iface = true
         for (const k of ['hostname', 'homedir', 'uptime']) if (f.functionName === k) label = k
       }
+      if (iface && config) ticks.underConfigInterfaces = (ticks.underConfigInterfaces || 0) + 1
+      if (leaf.functionName !== 'checkError' || (kind(leaf.url) || scriptKinds.get(leaf.scriptId)) !== 'os') continue
       if (iface) label = config ? 'configInterfaces' : 'otherInterfaces'
       ticks[label] = (ticks[label] || 0) + 1
     }
