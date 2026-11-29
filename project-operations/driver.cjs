@@ -71,14 +71,7 @@ for (const id of ids){
     'extensions/copilot/src/util/common/anomalyDetection.ts':'67914e39320039ef4e9752735b66282bb7e9bda6'}:null;
    const gitSource=!pinnedBlobs&&['unit-vscode','webui-minifier'].includes(id);
    let gitdir;
-   if(pinnedBlobs){
-     const oid=pinnedBlobs[f];if(!oid)throw Error('unknown prior attested path');
-     const api=`https://api.github.com/repos/${source.repo}/git/blobs/${oid}`,raw=`https://raw.githubusercontent.com/${source.repo}/${source.sha}/${f}`;
-     const hashed=()=>{const bytes=fs.readFileSync(dst);return crypto.createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')===oid;};
-     try{cmd('curl.exe',['-fsSL','--max-time','30','--max-filesize','100000','-o',dst,raw],dir,35000);if(!hashed())throw Error('source hash mismatch');}
-     catch(e){cmd('curl.exe',['-fsSL','--max-time','30','--max-filesize','100000','-H','Accept: application/vnd.github.raw+json','-o',dst,api],dir,35000);if(!hashed())throw Error('blob API hash mismatch');}
-     (row.gitBlobs??={})[f]=oid;
-   }else if(gitSource){
+   if(gitSource){
     gitdir=path.join(dir,'source-objects');fs.mkdirSync(gitdir);
     cmd('git',['init','-q'],gitdir,10000);
     cmd('git',['remote','add','origin',`https://github.com/${source.repo}.git`],gitdir,10000);
@@ -90,7 +83,14 @@ for (const id of ids){
    for(const f of source.files){
     if(!/^[@\w./-]+$/.test(f)||f.includes('..')||f.startsWith('/'))throw Error('file scope');
     const dst=path.join(dir,f);fs.mkdirSync(path.dirname(dst),{recursive:true});
-    if(gitSource){
+    if(pinnedBlobs){
+      const oid=pinnedBlobs[f];if(!oid)throw Error('unknown prior attested path');
+      const api=`https://api.github.com/repos/${source.repo}/git/blobs/${oid}`,raw=`https://raw.githubusercontent.com/${source.repo}/${source.sha}/${f}`;
+      const hashed=()=>{const bytes=fs.readFileSync(dst);return crypto.createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')===oid;};
+      try{cmd('curl.exe',['-fsSL','--max-time','30','--max-filesize','100000','-o',dst,raw],dir,35000);if(!hashed())throw Error('source hash mismatch');}
+      catch(e){cmd('curl.exe',['-fsSL','--max-time','30','--max-filesize','100000','-H','Accept: application/vnd.github.raw+json','-o',dst,api],dir,35000);if(!hashed())throw Error('blob API hash mismatch');}
+      (row.gitBlobs??={})[f]=oid;
+    }else if(gitSource){
      const read=(...args)=>{const p=spawnSync('git',['-c','credential.helper=','--no-pager',...args],{cwd:gitdir,timeout:60000,maxBuffer:120000,env:{...safeEnv,GIT_TERMINAL_PROMPT:'0'}});if(p.status!==0)throw Error('bounded public Git object fetch failed: '+String(p.stderr||p.error).slice(-200));return p.stdout;};
      if(read('rev-parse','FETCH_HEAD').toString().trim()!==source.sha)throw Error('commit mismatch');
      const oid=read('rev-parse',`${source.sha}:${f}`).toString().trim();if(!/^[0-9a-f]{40}$/.test(oid))throw Error('invalid blob');
