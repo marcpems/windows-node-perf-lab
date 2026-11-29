@@ -139,6 +139,10 @@ async function work(id) {
     case 'astro':{
       const {transform}=require('@astrojs/compiler');const out=await transform(`---\nconst name="Alice";\n---\n<main><h1>{name}</h1>${many(90,i=>`<p>${i}</p>`).join('')}</main>`);a.ok(out.code.includes('Alice')&&out.code.includes('<p>89</p>'));break;
     }
+    case 'astro-site':{
+      fs.mkdirSync('src/pages',{recursive:true});fs.writeFileSync('src/pages/index.astro',`---\nconst entries=Array.from({length:80},(_,i)=>({number:i,title:'article-'+i}));\n---\n<html><body><main><h1>Archive</h1><ol>{entries.map(e=><li data-id={e.number}>{e.title}</li>)}</ol></main></body></html>`);
+      process.env.ASTRO_TELEMETRY_DISABLED='1';const {build}=await import('astro');await build({root:process.cwd(),logLevel:'silent',configFile:false});const html=fs.readFileSync('dist/index.html','utf8');a.ok(html.includes('article-79')&&html.includes('<h1>Archive</h1>'));break;
+    }
     case 'mermaid':{
       const mer=(await import('mermaid')).default;await mer.parse(`flowchart LR\n${many(120,i=>`N${i} --> N${i+1}`).join('\n')}`);const res=await mer.parse('graph INVALID !!!',{suppressErrors:true});a.equal(res,false);break;
     }

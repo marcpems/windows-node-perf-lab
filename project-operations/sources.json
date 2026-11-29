@@ -1157,5 +1157,16 @@
       "vue@2.7.4",
       "vue-template-compiler@2.7.4"
     ]
+  },
+  "unit-supabase-docs": {
+    "repo": "supabase/supabase",
+    "sha": "fa9594b21317f6042c389014d7e797224ba734a9",
+    "files": [
+      "apps/docs/lib/partials.utils.test.ts",
+      "apps/docs/lib/partials.utils.ts"
+    ],
+    "runner": "vitest",
+    "test": "apps/docs/lib/partials.utils.test.ts",
+    "packages": []
   }
 }

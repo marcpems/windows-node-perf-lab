@@ -26,6 +26,7 @@
   "trpc":["@trpc/server@11.6.0"],
   "vite":["vite@6.1.0"],
   "astro":["@astrojs/compiler@2.13.0"],
+  "astro-site":["astro@5.14.4"],
   "mermaid":["mermaid@11.12.0"],
   "sequelize":["sequelize@6.37.7"],
   "typeorm":["typeorm@0.3.27","sql.js@1.13.0","reflect-metadata@0.2.2"],
