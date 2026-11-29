@@ -26,9 +26,10 @@ async function work(id) {
     for(const out of b.outputs){const stat=fs.statSync(file.join('checkout',out));a.ok(stat.isFile()&&stat.size>100,'expected build output missing');}return;
   }
   if(fs.existsSync('source-operation.cjs')&&require('./source-operation.cjs').runner!=='api'){
-    const meta=require('./source-operation.cjs');let passed=0;
+    const meta=require('./source-operation.cjs');let passed=0,testBodyMs=0;
     if(meta.runner==='node'){
-      const cp=require('node:child_process').spawnSync(process.execPath,['--import','tsx','--test','--test-reporter=tap',meta.test],{encoding:'utf8',timeout:30000,maxBuffer:1500000});
+      const ts=meta.files.some(x=>/\.[mc]?tsx?$/.test(x));
+      const cp=require('node:child_process').spawnSync(process.execPath,[...(ts?['--import','tsx']:[]),'--test','--test-reporter=tap',meta.test],{encoding:'utf8',timeout:30000,maxBuffer:1500000});
       if(cp.status!==0)throw Error(String(cp.stdout+cp.stderr).slice(-1800));
       passed=Number(/^# pass (\d+)/m.exec(cp.stdout)?.[1]);
     }else{
@@ -36,11 +37,11 @@ async function work(id) {
       const ctx=await startVitest('test',[meta.test],{watch:false,run:true,globals:true,include:[meta.test],config:false,passWithNoTests:false,reporters:['dot'],pool:'threads',poolOptions:{threads:{singleThread:true}},maxWorkers:1,minWorkers:1,environment:meta.environment||'node',setupFiles:meta.jestSpies?['./test-spies.mjs']:[],cache:false});
       try{
         const files=ctx?.state.getFiles()||[];
-        const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass')passed++;for(const x of t.tasks||[])inspect(x);};
+        const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass'){passed++;testBodyMs+=t.result.duration||0;}for(const x of t.tasks||[])inspect(x);};
         files.forEach(inspect);
       }finally{await ctx?.close();}
     }
-    a.ok(passed>0,'no upstream assertions passed');globalThis.passedCases=passed;return;
+    a.ok(passed>0,'no upstream assertions passed');globalThis.passedCases=passed;if(meta.runner!=='node')globalThis.testBodyMs=testBodyMs;return;
   }
   switch (id) {
     case 'react': {
@@ -274,6 +275,6 @@ async function run(){
     for(const n of profile.samples||[]){const f=nodes.get(n);let u=f.url.replaceAll('\\','/');u=u.includes('/node_modules/')?'pkg:'+u.split('/node_modules/').pop():u.startsWith('node:')?u:u?'driver/other':'runtime';const key=`${u}:${f.functionName||'(anonymous)'}`;totals[key]=(totals[key]||0)+1;}
     profileSamples=profile.samples?.length||0;top=Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,20);
   }
-  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,passedCases:globalThis.passedCases,...(mode==='reach'?{counts}:{}),...(top?{top,profileSamples}:{})}));
+  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,passedCases:globalThis.passedCases,testBodyMs:globalThis.testBodyMs,...(mode==='reach'?{counts}:{}),...(top?{top,profileSamples}:{})}));
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1;});

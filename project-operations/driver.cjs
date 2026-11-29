@@ -75,7 +75,8 @@ for (const id of ids){
    if(source.jestSpies)fs.writeFileSync(path.join(dir,'test-spies.mjs'),`import {vi} from 'vitest';globalThis.jest=vi;`);
    if(source.imports){const p=path.join(dir,'package.json');fs.writeFileSync(p,JSON.stringify({...JSON.parse(fs.readFileSync(p)),imports:source.imports}));}
   }
-  const pkg=build?[]:source?[...(['node','api'].includes(source.runner)?['tsx@4.20.6']:['vitest@3.2.4']),...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
+  const tool=source?.runner==='node'&&!source.files.some(x=>/\.[mc]?tsx?$/.test(x))?[]:['node','api'].includes(source?.runner)?['tsx@4.20.6']:['vitest@3.2.4'];
+  const pkg=build?[]:source?[...tool,...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
   row.packageSpecs=pkg;
   const installBudget=build&&arch==='arm64'&&['build-uptime-kuma','build-fluent-reader'].includes(id)?600000:build?240000:150000;
   row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,installBudget);
