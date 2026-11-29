@@ -1,0 +1,89 @@
+{
+  "build-drawdb": {
+    "repo": "drawdb-io/drawdb",
+    "sha": "cc2a1a310f1a904eaec12f6f020c1626d8668734",
+    "argv": [
+      "node_modules/vite/bin/vite.js",
+      "build"
+    ],
+    "clean": [
+      "dist"
+    ],
+    "outputs": [
+      "dist/index.html"
+    ]
+  },
+  "build-uptime-kuma": {
+    "repo": "louislam/uptime-kuma",
+    "sha": "ddbf68609cb76b0f85736ccbcf5683a2e4b9b442",
+    "argv": [
+      "node_modules/vite/bin/vite.js",
+      "build"
+    ],
+    "clean": [
+      "dist"
+    ],
+    "outputs": [
+      "dist/index.html"
+    ]
+  },
+  "build-webtorrent-desktop": {
+    "repo": "webtorrent/webtorrent-desktop",
+    "sha": "6b671e8dfccf092ed49ae2a8cc2d171e1c6eec3b",
+    "argv": [
+      "node_modules/@babel/cli/bin/babel.js",
+      "src",
+      "--out-dir",
+      "build"
+    ],
+    "clean": [
+      "build"
+    ],
+    "outputs": [
+      "build/main/index.js"
+    ]
+  },
+  "build-fluent-reader": {
+    "repo": "yang991178/fluent-reader",
+    "sha": "5912070309759eff37204a5046caba3c780fa4c0",
+    "argv": [
+      "node_modules/webpack/bin/webpack.js",
+      "--config",
+      "./webpack.config.js"
+    ],
+    "clean": [
+      "dist"
+    ],
+    "outputs": [
+      "dist/index.js",
+      "dist/electron.js"
+    ]
+  },
+  "build-caprine": {
+    "repo": "sindresorhus/caprine",
+    "sha": "c3cbcf94e0c2f964fc9a709a8192625e57ce5206",
+    "argv": [
+      "node_modules/typescript/bin/tsc"
+    ],
+    "clean": [
+      "dist-js"
+    ],
+    "outputs": [
+      "dist-js/index.js"
+    ]
+  },
+  "build-zy-player": {
+    "repo": "Hunlongyu/ZY-Player",
+    "sha": "68fd0d0c6ae79de3d1a7400a85d704f3717e1140",
+    "argv": [
+      "node_modules/@vue/cli-service/bin/vue-cli-service.js",
+      "build"
+    ],
+    "clean": [
+      "dist"
+    ],
+    "outputs": [
+      "dist/index.html"
+    ]
+  }
+}

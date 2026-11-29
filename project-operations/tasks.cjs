@@ -8,6 +8,13 @@ const words = many(120, i => `entry-${i}`).join(' ');
 const src = many(150, i => `export const item${i}: number = ${i};`).join('\n');
 
 async function work(id) {
+  if(fs.existsSync('build-operation.json')){
+    const b=JSON.parse(fs.readFileSync('build-operation.json'));
+    for(const dir of b.clean)fs.rmSync(file.join('checkout',dir),{force:true,recursive:true});
+    const p=require('node:child_process').spawnSync(process.execPath,b.argv,{cwd:file.resolve('checkout'),timeout:110000,encoding:'utf8',env:{...process.env,PATH:file.dirname(process.execPath)+';'+process.env.PATH,NODE_ENV:'production'},maxBuffer:4000000});
+    if(p.status!==0)throw Error(String(p.stderr||p.stdout||p.error).slice(-1800));
+    for(const out of b.outputs){const stat=fs.statSync(file.join('checkout',out));a.ok(stat.isFile()&&stat.size>100,'expected build output missing');}return;
+  }
   if(fs.existsSync('source-operation.json')){
     const meta=JSON.parse(fs.readFileSync('source-operation.json'));let passed=0;
     if(meta.runner==='node'){
@@ -135,7 +142,8 @@ async function work(id) {
       const {getDMMF}=require('@prisma/internals');const doc=await getDMMF({datamodel:`datasource db {\n provider = "sqlite"\n url = "file:local.db"\n}\nmodel Item {\n id Int @id\n name String\n}`});a.equal(doc.datamodel.models[0].fields[1].name,'name');break;
     }
     case 'yarn': case 'pnpm':{
-      const cli=id==='yarn'?'node_modules/yarn/bin/yarn.js':'node_modules/pnpm/bin/pnpm.cjs';const {spawnSync}=require('node:child_process');const p=spawnSync(process.execPath,[cli,...(id==='yarn'?['list','--json','--depth=0']:['list','--json','--depth=0'])],{encoding:'utf8',timeout:30000});a.equal(p.status,0);a.ok(p.stdout.includes(id));break;
+      const cli=id==='yarn'?'node_modules/yarn/bin/yarn.js':'node_modules/pnpm/bin/pnpm.cjs';const {spawnSync}=require('node:child_process');
+      const p=spawnSync(process.execPath,[cli,...(id==='yarn'?['config','list','--json']:['list','--json','--depth=0'])],{encoding:'utf8',timeout:30000});a.equal(p.status,0);a.ok(p.stdout.includes(id==='yarn'?'registry':id));break;
     }
     case 'jest':{
       const {runCLI}=require('jest');fs.writeFileSync('cart.test.js','const total=xs=>xs.reduce((a,x)=>a+x,0);test("invoice total",()=>expect(total([2,4,8])).toBe(14));');const {results}=await runCLI({runInBand:true,cache:false,config:'{"testEnvironment":"node"}',_:[],$0:'jest'},[process.cwd()]);a.equal(results.numPassedTests,1);break;
@@ -155,6 +163,36 @@ async function work(id) {
     }
     case 'n8n':{
       const {NodeConnectionType}=require('n8n-workflow');const {Workflow}=require('n8n-workflow');const make=i=>({name:`n${i}`,type:'unit',typeVersion:1,id:String(i),position:[i,0],parameters:{}});const nodes=many(50,make),connections={};for(let i=0;i<49;i++)connections[`n${i}`]={main:[[{node:`n${i+1}`,type:'main',index:0}]]};const w=new Workflow({id:'graph',name:'test',nodes,connections,active:false,nodeTypes:{getByNameAndVersion:()=>({description:{properties:[],inputs:['main'],outputs:['main']}})}});a.equal(w.getParentNodes('n49').length,49);break;
+    }
+    case 'tauri':{
+      const {LogicalPosition,LogicalSize}=await import('@tauri-apps/api/dpi');for(let i=1;i<=2000;i++){const p=new LogicalPosition(i,i+2).toPhysical(2),s=new LogicalSize(i,i+4).toPhysical(2);a.equal(p.x,i*2);a.equal(s.height,(i+4)*2);}break;
+    }
+    case 'monaco':{
+      const {Range}=await import('monaco-editor/esm/vs/editor/common/core/range.js');let r=new Range(1,1,1,5);for(let i=2;i<=3000;i++)r=r.plusRange(new Range(i,1,i,8));a.equal(r.endLineNumber,3000);a.ok(r.containsPosition({lineNumber:25,column:1}));break;
+    }
+    case 'remix':{
+      const {createCookieSessionStorage}=require('@remix-run/node');const s=createCookieSessionStorage({cookie:{name:'example',secrets:['public-benchmark-example'],httpOnly:true}});for(let i=0;i<60;i++){const v=await s.getSession();v.set('item',i);const hdr=await s.commitSession(v);a.equal((await s.getSession(hdr)).get('item'),i);}break;
+    }
+    case 'vitepress':{
+      const {build}=await import('vitepress');fs.mkdirSync('docs',{recursive:true});fs.writeFileSync('docs/index.md','# Reference\n\n'+many(20,i=>`## Topic ${i}\n\nAn example paragraph.`).join('\n'));await build(file.resolve('docs'));a.ok(fs.readFileSync('docs/.vitepress/dist/index.html','utf8').includes('Topic 19'));break;
+    }
+    case 'red':{
+      const {util}=require('@node-red/util');for(let i=0;i<250;i++){const src={topic:'sample',payload:{items:[i]},blob:Buffer.from('abc')},copy=util.cloneMessage(src);copy.payload.items.push(9);a.equal(src.payload.items.length,1);a.equal(copy.blob.toString(),'abc');}break;
+    }
+    case 'jupyter':{
+      const nb=await import('@jupyterlab/nbformat');const cells=many(1200,i=>i%2?{cell_type:'code',source:['x=1'],execution_count:i,outputs:[],metadata:{}}:{cell_type:'markdown',source:['# A'],metadata:{}});a.equal(cells.filter(nb.isCode).length,600);a.equal(cells.filter(nb.isMarkdown).length,600);break;
+    }
+    case 'vitest':{
+      fs.writeFileSync('calculator.test.ts','import {describe,it,expect} from "vitest";describe("tax bands",()=>{it.each([[100,10],[200,20],[500,50]])("checks tax for %s",(x,y)=>expect(x*0.1).toBe(y))});');
+      const {startVitest}=await import('vitest/node');const ctx=await startVitest('test',['calculator.test.ts'],{run:true,watch:false,pool:'threads',poolOptions:{threads:{singleThread:true}},reporters:['dot']});try{const cases=ctx.state.getFiles()[0].tasks[0].tasks;a.equal(cases.filter(t=>t.result?.state==='pass').length,3);}finally{await ctx.close();}break;
+    }
+    case 'parcel':{
+      const d=require('@parcel/diagnostic');const text='{\n "build": {"target": "web"}\n}';
+      for(let i=0;i<700;i++){const hl=d.generateJSONCodeHighlights(text,[{key:'/build/target',type:'value',message:'expected platform'}]);a.equal(hl[0].start.line,2);a.equal(hl[0].message,'expected platform');}break;
+    }
+    case 'nodecore':{
+      const f='release-api.test.cjs';fs.writeFileSync(f,`const t=require('node:test'),a=require('node:assert/strict');const{URLPattern}=globalThis;t('URL routing',()=>{let p=new URLPattern({pathname:'/book/:id'});a.equal(p.exec('http://localhost/book/42').pathname.groups.id,'42')});t('gzip roundtrip',()=>{const z=require('node:zlib');a.equal(z.gunzipSync(z.gzipSync('abc')).toString(),'abc')});`);
+      const p=require('node:child_process').spawnSync(process.execPath,['--test','--test-reporter=tap',f],{encoding:'utf8'});a.equal(p.status,0);a.match(p.stdout,/# pass 2/);break;
     }
     default: throw Error('unknown workload');
   }

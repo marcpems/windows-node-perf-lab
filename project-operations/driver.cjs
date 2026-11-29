@@ -1,21 +1,23 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
 const root=__dirname, arch=process.argv[2], ids=process.argv.slice(3), pkgs=require('./packages.json');
 const sources=fs.existsSync(path.join(root,'sources.json'))?require('./sources.json'):{};
+const builds=fs.existsSync(path.join(root,'builds.json'))?require('./builds.json'):{};
 const basedir=path.join(process.env.RUNNER_TEMP,'work-samples');
 fs.mkdirSync(basedir,{recursive:true});
 const safeEnv=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|SYSTEMDRIVE|HOMEDRIVE|HOMEPATH|TEMP|TMP|COMSPEC|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|PROGRAMFILES(?:\(X86\))?|WINDIR)$/i.test(k)));
 Object.assign(safeEnv,{CI:'true',NO_COLOR:'1',DO_NOT_TRACK:'1',NODE_NO_WARNINGS:'1',NPM_CONFIG_FETCH_RETRIES:'1',NPM_CONFIG_UPDATE_NOTIFIER:'false'});
 const rows=[],machine={arch,cpu:os.cpus()[0].model,logical:os.cpus().length,os:os.release(),image:process.env.ImageVersion,sha:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID};
 const sha = p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-function cmd(exe,args,cwd,timeout){
- const t=performance.now(),p=spawnSync(exe,args,{cwd,timeout,env:safeEnv,encoding:'utf8',maxBuffer:5e6});
+function cmd(exe,args,cwd,timeout,env=safeEnv){
+ const t=performance.now(),p=spawnSync(exe,args,{cwd,timeout,env,encoding:'utf8',maxBuffer:5e6});
  if(p.status!==0) throw Error(`${p.error?.message||p.status}: ${String(p.stderr||p.stdout).slice(-2000)}`);
  return performance.now()-t;
 }
-const vars=fs.readdirSync('bins').filter(x=>x.endsWith('.exe')).map(x=>x.slice(0,-4)).sort();
+const bins=process.env.OPS_EXE_MAP?JSON.parse(process.env.OPS_EXE_MAP):Object.fromEntries(fs.readdirSync('bins').filter(x=>x.endsWith('.exe')).map(x=>[x.slice(0,-4),path.resolve('bins',x)]));
+const vars=Object.keys(bins).filter(x=>x!=='counts').sort();if(!vars.length&&!bins.counts)throw Error('missing runtimes');
 const exe=path.join(basedir,'runtime','node.exe');fs.mkdirSync(path.dirname(exe),{recursive:true});
 const save=()=>{
- const data=Buffer.from(JSON.stringify({version:1,machine,variants:Object.fromEntries(vars.map(v=>[v,sha(path.resolve('bins',v+'.exe'))])),rows}));
+ const data=Buffer.from(JSON.stringify({version:2,machine,variants:Object.fromEntries(Object.entries(bins).map(([v,p])=>[v,sha(p)])),rows}));
  const k=crypto.randomBytes(32),iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',k,iv),ct=Buffer.concat([c.update(data),c.final()]);
  fs.writeFileSync('samples.enc',JSON.stringify({iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),key:crypto.publicEncrypt({key:fs.readFileSync(path.join(root,'public.pem')),oaepHash:'sha256'},k).toString('base64'),data:ct.toString('base64')}));
 };
@@ -24,7 +26,13 @@ for (const id of ids){
  const dir=path.join(basedir,id);
  try{
   fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({name:'operation-sample',version:'1.0.0',private:true}));
-  const source=sources[id];
+  const source=sources[id],build=builds[id];let installDir=dir;
+  if(build){
+   if(!/^[\w.-]+\/[\w.-]+$/.test(build.repo)||!/^[0-9a-f]{40}$/.test(build.sha))throw Error('invalid checkout');
+   row.source=build;phase='source checkout';cmd('curl.exe',['-fsSL','--max-time','60','--max-filesize','100000000','-o','source.zip',`https://codeload.github.com/${build.repo}/zip/${build.sha}`],dir,65000);
+   cmd('python',[path.join(root,'extract.py'),'source.zip','checkout'],dir,60000);
+   installDir=path.join(dir,'checkout');fs.writeFileSync(path.join(dir,'build-operation.json'),JSON.stringify(build));phase='locked installation';
+  }
   if(source){
    if(!/^[\w.-]+\/[\w.-]+$/.test(source.repo)||!/^[0-9a-f]{40}$/.test(source.sha)||source.files.length>20)throw Error('source bounds');
    for(const f of source.files){
@@ -34,28 +42,47 @@ for (const id of ids){
    }
    fs.writeFileSync(path.join(dir,'source-operation.json'),JSON.stringify(source));row.source=source;
   }
-  const pkg=source?[...(source.runner==='node'?['tsx@4.20.6']:['vitest@3.2.4']),...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
+  const pkg=build?[]:source?[...(source.runner==='node'?['tsx@4.20.6']:['vitest@3.2.4']),...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
   row.packageSpecs=pkg;
-  row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd','install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],dir,150000);
-  row.lockSha=sha(path.join(dir,'package-lock.json'));
-  row.resolved=Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir,'package-lock.json'))).packages).filter(([k])=>k).map(([k,v])=>[k,[v.version,v.integrity]]));
+  row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,build?240000:150000);
+  row.lockSha=sha(path.join(installDir,'package-lock.json'));
+  if(!build)row.resolved=Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir,'package-lock.json'))).packages).filter(([k])=>k).map(([k,v])=>[k,[v.version,v.integrity]]));
   fs.copyFileSync(path.join(root,'tasks.cjs'),path.join(dir,'tasks.cjs'));
   if(id==='webpack'||id==='vite'){
    fs.writeFileSync(path.join(dir,'index.js'),Array.from({length:80},(_,i)=>`import {v as v${i}} from "./part${i}.js";`).join('\n')+'\nconsole.log("result-token",'+Array.from({length:80},(_,i)=>`v${i}`).join('+')+');');
    for(let i=0;i<80;i++)fs.writeFileSync(path.join(dir,`part${i}.js`),`export const v=${i};`);
   }
   const run=(v,mode,round)=>{
-   fs.copyFileSync(path.resolve('bins',v+'.exe'),exe);const m=path.join(dir,'metrics.json');fs.rmSync(m,{force:true});
-   const wall=cmd(exe,['tasks.cjs',id,mode],dir,45000);const metrics=JSON.parse(fs.readFileSync(m));
+   fs.copyFileSync(bins[v],exe);const m=path.join(dir,'metrics.json');fs.rmSync(m,{force:true});
+   const wall=cmd(exe,['tasks.cjs',id,mode],dir,build?120000:45000);const metrics=JSON.parse(fs.readFileSync(m));
    if(metrics.arch!==arch)throw Error('non-native runtime');
    return {v,round,wall,...metrics};
   };
+  if(bins.counts){
+   phase='native JSON diagnostic';
+   fs.copyFileSync(bins.counts,exe);const m=path.join(dir,'metrics.json');fs.rmSync(m,{force:true});
+   const diag=spawnSync(exe,['tasks.cjs',id,'native'],{cwd:dir,timeout:45000,env:{...safeEnv,NODE_PERF_JSON_COUNTS:'1'},encoding:'utf8',maxBuffer:8e6});
+   if(diag.status!==0||!fs.existsSync(m)||JSON.parse(fs.readFileSync(m)).arch!==arch)throw Error('native diagnostic failed assertion or architecture');
+   const tables=String(diag.stderr).split(/\r?\n/).filter(x=>x.startsWith('NODE_PERF_JSON_V1=')).map(x=>JSON.parse(x.slice('NODE_PERF_JSON_V1='.length)));
+   if(!tables.every(t=>Array.isArray(t)&&t.every(r=>Array.isArray(r)&&r.length===9&&r.every(x=>Number.isSafeInteger(x)&&x>=0))))throw Error('invalid numeric native counters');
+   row.diagnostics.native={tables,scope:'stderr inherited by driver; subprocesses with captured stderr may be omitted'};
+  }
+  if(vars.length){
   phase='functional assertion';for(const v of vars)run(v,'warm',-1);
-  phase='timing';const nr=vars.length===1?5:6;
+  phase='timing';const nr=vars.length===1?(build?3:5):6;
   for(let r=0;r<nr;r++){const order=vars.map((_,j)=>vars[(j+Math.floor(r/2))%vars.length]);if(r%2)order.reverse();
    for(const v of order)row.samples.push(run(v,'time',r));}
   phase='diagnostics';const v=vars.includes('stock')?'stock':vars[0];
-  for(const mode of ['reach','profile']) {try{row.diagnostics[mode]=run(v,mode,-1);}catch(e){row.diagnostics[mode]={error:e.message};}}
+  for(const mode of (build?[]:['reach','profile'])) {try{row.diagnostics[mode]=run(v,mode,-1);}catch(e){row.diagnostics[mode]={error:e.message};}}
+  if(vars.includes('stock')&&['typescript','prettier','pnpm'].includes(id)){
+   const args=id==='typescript'?['node_modules/typescript/bin/tsc','--noEmit','--skipLibCheck','input.ts']:
+    id==='prettier'?['node_modules/prettier/bin/prettier.cjs','--check','input.ts']:['node_modules/pnpm/bin/pnpm.cjs','list','--json','--depth=0'];
+   fs.writeFileSync(path.join(dir,'input.ts'),'export const count: number = 42;\n');fs.copyFileSync(bins.stock,exe);
+   const invoke=off=>cmd(exe,off?['--no-node-snapshot',...args]:args,dir,30000);
+   try{invoke(false);invoke(true);row.snapshot=[];for(let i=0;i<8;i++){const pair={round:i};for(const off of (i%2?[true,false]:[false,true]))pair[off?'offMs':'onMs']=invoke(off);row.snapshot.push(pair);}}
+   catch(e){row.snapshotError=e.message;}
+  }
+  }
   row.status='ok';
  }catch(e){row.status='failed';row.phase=phase;row.error=e.message;}finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}
  console.log(`${id}: ${row.status}`);save();

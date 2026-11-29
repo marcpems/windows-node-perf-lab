@@ -10,10 +10,11 @@ on:
         description: release, x64-pair or matched
         required: true
         type: choice
-        options: [release, x64-pair, matched]
+        options: [release, x64-pair, matched, native-counts]
         default: release
 permissions:
   contents: read
+  actions: read
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -67,7 +68,18 @@ jobs:
               Copy-Item "$env:RUNNER_TEMP\$($item[0])\node.exe" "bins\$($item[0]).exe"
               if((Get-FileHash "bins\$($item[0]).exe").Hash -ne $item[3]){throw 'control hash mismatch'}
             }
-          } else {throw 'Matched artifacts not configured in this revision'}
+          } else {
+            $catalog=Get-Content project-operations\controls.json -Raw|ConvertFrom-Json -AsHashtable
+            $names=if($env:VARIANTS -eq 'native-counts'){@('counts')}else{@('stock','split','parser')}
+            foreach($n in $names){
+              $item=$catalog[$arch][$n]
+              if(!$item -or $item.sha256 -notmatch '^[a-fA-F0-9]{64}$'){throw "Missing verified $arch $n catalog checksum"}
+              gh run download $item.run -R $item.repo -n $item.name -D "$env:RUNNER_TEMP\$n"
+              if($LASTEXITCODE -ne 0){throw 'artifact download failed'}
+              Copy-Item "$env:RUNNER_TEMP\$n\node.exe" "bins\$n.exe"
+              if((Get-FileHash "bins\$n.exe").Hash -ne $item.sha256){throw 'control hash mismatch'}
+            }
+          }
       - name: Execute checked operations
         shell: pwsh
         env:
