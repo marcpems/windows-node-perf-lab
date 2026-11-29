@@ -18,7 +18,7 @@ jobs:
       - run: .\cross-bootstrap\prepare.ps1
       - shell: cmd
         working-directory: ${{ env.NODE_SRC }}
-        run: call vcbuild.bat vs2022 arm64 thin-lto no-cctest v8temporal nobuild projgen
+        run: call vcbuild.bat vs2022 arm64 thin-lto no-cctest pgo-use v8temporal nobuild projgen
       - working-directory: ${{ env.NODE_SRC }}
         run: |
           $cmd = Select-String -Path libnode.vcxproj -Pattern 'snap-consume.exe.*node_mksnapshot.+node_snapshot.cc' | Select-Object -First 1

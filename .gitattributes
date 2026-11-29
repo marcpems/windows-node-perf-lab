@@ -1,0 +1,2 @@
+cross-bootstrap.patch text eol=lf
+cross-bootstrap/*.sh text eol=lf

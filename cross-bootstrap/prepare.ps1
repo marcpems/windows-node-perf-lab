@@ -16,5 +16,6 @@ $runner = Join-Path (Split-Path -Qualifier $env:GITHUB_WORKSPACE) '\snap-consume
 $flags = '--without-node-code-cache'
 if ($env:VARIANT -eq 'snapshot') { $flags += " --node-snapshot-runner=$runner" }
 "config_flags=$flags" >> $env:GITHUB_ENV
+"release_urlbase=https://nodejs.org/download/release/" >> $env:GITHUB_ENV
 "SNAPSHOT_RETURN=$env:GITHUB_WORKSPACE\returned" >> $env:GITHUB_ENV
 Get-PSDrive -PSProvider FileSystem | Select-Object Name,Free
