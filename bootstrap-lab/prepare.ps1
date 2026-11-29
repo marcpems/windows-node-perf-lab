@@ -12,16 +12,16 @@ if ((git -C $root rev-parse HEAD) -ne $env:NODE_COMMIT) { throw 'Unexpected sour
 $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
 if (!(Test-Path "$installer\vswhere.exe")) { $installer = "$env:ProgramFiles\Microsoft Visual Studio\Installer" }
 $where = "$installer\vswhere.exe"
-$vs = & $where -latest -products '*' -prerelease -property installationPath
+$vs = & $where -latest -version '[17.6,18.0)' -products '*' -prerelease -property installationPath
 $target = if ($arch -eq 'arm64') {'ARM64'} else {'x86.x64'}
 $required = @("Microsoft.VisualStudio.Component.VC.Tools.$target",'Microsoft.VisualStudio.Component.VC.Llvm.Clang','Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset')
-$toolVS = & $where -latest -products '*' -prerelease -requires $required -property installationPath
+$toolVS = & $where -latest -version '[17.6,18.0)' -products '*' -prerelease -requires $required -property installationPath
 if (!$toolVS) {
   $argsVS = @('modify','--installPath',"`"$vs`"",'--quiet','--norestart','--nocache')
   foreach ($c in $required) { $argsVS += @('--add',$c) }
   $proc = Start-Process "$installer\setup.exe" -ArgumentList $argsVS -Wait -PassThru
   if ($proc.ExitCode -notin 0,3010) { throw "VS provisioning failed: $($proc.ExitCode)" }
-  $toolVS = & $where -latest -products '*' -prerelease -requires $required -property installationPath
+  $toolVS = & $where -latest -version '[17.6,18.0)' -products '*' -prerelease -requires $required -property installationPath
 }
 if (!$toolVS) { throw 'Missing toolchain' }
 $llvm = "$toolVS\VC\Tools\Llvm\x64"
@@ -30,6 +30,7 @@ if (!(Test-Path "$llvm\bin\clang.exe") -and $arch -eq 'arm64') {
 }
 & "$llvm\bin\clang.exe" --version
 "LLVM_PROFDATA=$llvm\bin\llvm-profdata.exe" >> $env:GITHUB_ENV
+"release_urlbase=https://nodejs.org/download/release/" >> $env:GITHUB_ENV
 if ($arch -eq 'x64' -and !(Get-Command nasm -ErrorAction SilentlyContinue) -and !(Test-Path "$env:ProgramFiles\NASM\nasm.exe")) {
   choco install nasm --yes --no-progress
 }

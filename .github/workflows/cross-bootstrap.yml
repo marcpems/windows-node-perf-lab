@@ -1,7 +1,7 @@
 name: Cross-build and relay the exact Windows Arm bootstrap generator
 on:
   push:
-    branches: [snapshot-arm-release-lab-v1]
+    branches: [snapshot-arm-cross-run]
     paths: ['.github/workflows/cross-bootstrap.yml', 'cross-bootstrap.patch', 'cross-bootstrap/**']
 permissions:
   contents: read

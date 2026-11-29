@@ -9,6 +9,7 @@ git -C $src config core.autocrlf false
 git -C $src fetch -q --no-tags --depth=1 https://github.com/nodejs/node.git $env:NODE_COMMIT
 git -C $src checkout -q --detach FETCH_HEAD
 if ((git -C $src rev-parse HEAD) -ne $env:NODE_COMMIT) { throw 'Unexpected tests' }
+git -C $src apply --include=test/parallel/test-code-cache.js "$root\cross-bootstrap.patch"
 $profile = $null
 $tests = 'test-no-node-snapshot','test-bootstrap-modules','test-snapshot-basic','test-snapshot-argv1','test-snapshot-cwd','test-snapshot-worker'
 foreach ($variant in 'baseline','snapshot') {
@@ -40,6 +41,7 @@ foreach ($variant in 'baseline','snapshot') {
       "$variant $t passed" | Tee-Object -Append "$root\evidence\guardrails.txt"
     }
     & $exe --no-node-snapshot test\parallel\test-bootstrap-modules.js
+    & $exe --expose-internals test\parallel\test-code-cache.js
     & $exe --no-node-snapshot --expose-internals test\parallel\test-code-cache.js
     "$variant --no-node-snapshot bootstrap modules + no builtin cache passed" | Tee-Object -Append "$root\evidence\guardrails.txt"
     & $exe -e "require('node:assert/strict').equal(new Temporal.PlainDate(2026,1,1).year,2026);const { Worker }=require('node:worker_threads');new Worker('import(`"node:url`")',{eval:true}).once('exit',c=>require('node:assert/strict').equal(c,0))"

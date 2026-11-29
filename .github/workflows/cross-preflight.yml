@@ -21,9 +21,20 @@ jobs:
         run: call vcbuild.bat vs2022 arm64 thin-lto no-cctest pgo-use v8temporal nobuild projgen
       - working-directory: ${{ env.NODE_SRC }}
         run: |
+          Select-String -Path libnode.vcxproj -Pattern 'snapshot|consume' | ForEach-Object {$_.Line.Trim()}
+          Select-String -Path config.gypi -Pattern 'node_snapshot_runner|node_use_node_snapshot|node_use_node_code_cache|separate_host_toolset' | ForEach-Object {$_.Line.Trim()}
           $cmd = Select-String -Path libnode.vcxproj -Pattern 'snap-consume.exe.*node_mksnapshot.+node_snapshot.cc' | Select-Object -First 1
           if (!$cmd) { throw 'No target generator adapter in libnode project' }
           $cmd.Line.Trim()
           if (!(Select-String -Path node.sln -Pattern '"node_mksnapshot",')) { throw 'No standalone generator target' }
           $config = Get-Content config.gypi -Raw
           if ($config -notmatch "'node_use_node_snapshot': 'true'" -or $config -notmatch "'node_use_node_code_cache': 'false'") { throw 'Wrong configure state' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: generated-cross-graph
+          path: |
+            ${{ env.NODE_SRC }}/config.gypi
+            ${{ env.NODE_SRC }}/libnode*.vcxproj
+            ${{ env.NODE_SRC }}/node_mksnapshot*.vcxproj
+            ${{ env.NODE_SRC }}/node.sln
