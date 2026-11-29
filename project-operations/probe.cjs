@@ -21,7 +21,7 @@ if(process.env.PROBE_ROLLUP==='1'){
     return value;
   };
   cp.spawnSync=function(exe,args,...rest){
-    if(Array.isArray(args)&&args.some(arg=>typeof arg==='string'&&arg.includes('process.report.getReport')))
+    if(Array.isArray(args)&&args.some(arg=>typeof arg==='string'&&/\bgetReport\s*\(/.test(arg)))
       record('report-spawn',{exe,args,stack:new Error().stack});
     return Reflect.apply(sync,this,arguments);
   };
