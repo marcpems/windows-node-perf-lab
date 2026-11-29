@@ -109,7 +109,8 @@
       "packages/ui/src/utils/selectableCollection.ts"
     ],
     "runner": "vitest-globals",
-    "packages": []
+    "packages": [],
+    "jestSpies": true
   },
   "unit-beekeeper-studio": {
     "repo": "beekeeper-studio/beekeeper-studio",
@@ -1114,5 +1115,30 @@
     "packages": [
       "terser@5.37.0"
     ]
+  },
+  "locale-twinkle-zh": {
+    "repo": "xanderfrangos/twinkle-tray",
+    "sha": "4498f927ecc0b67971ea97821b78026544e129a9",
+    "files": [
+      "src/Translate.js",
+      "src/localization/en.json",
+      "src/localization/zh_Hans.json"
+    ],
+    "packages": [],
+    "runner": "api",
+    "operation": "Replay the two readFileSync/JSON.parse(Buffer) calls and Translate construction of the real Electron locale loader; English + Simplified Chinese, without IPC or the GUI."
+  },
+  "format-catalogs": {
+    "repo": "excalidraw/excalidraw",
+    "sha": "a0d99e7191a5a0c6c08268c7a3742a36bb5c0fe6",
+    "files": [
+      "packages/excalidraw/locales/en.json",
+      "packages/excalidraw/locales/zh-CN.json"
+    ],
+    "packages": [
+      "prettier@3.6.2"
+    ],
+    "runner": "api",
+    "operation": "Format actual English and Chinese Excalidraw catalogs with Prettier. Developer-tool workload, not an Excalidraw runtime launch."
   }
 }

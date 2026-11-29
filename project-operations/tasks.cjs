@@ -212,6 +212,17 @@ async function work(id) {
     case 'feature-twinkle-volume':{
       const {scaleVolume,unscaleVolume}=require('./src/volume-utils.js');for(let i=0;i<=100;i++){const raw=scaleVolume(i,[50,200]);a.equal(raw,2*i);a.ok(Math.abs(unscaleVolume(raw,[50,200])-i)<1e-8);}break;
     }
+    case 'locale-twinkle-zh':{
+      const Translate=require('./src/Translate.js'),dir='src/localization/';
+      const fallback=JSON.parse(fs.readFileSync(dir+'en.json')),desired=JSON.parse(fs.readFileSync(dir+'zh_Hans.json'));
+      const translator=new Translate(desired,fallback);a.equal(translator.getString('LANGUAGE'),desired.LANGUAGE);a.match(desired.LANGUAGE,/[^\x00-\xff]/);a.ok(Object.keys(desired).length>100);break;
+    }
+    case 'format-catalogs':{
+      const prettier=require('prettier');for(const lang of ['en','zh-CN']){
+        const p=`packages/excalidraw/locales/${lang}.json`,formatted=await prettier.format(fs.readFileSync(p,'utf8'),{filepath:p});
+        a.ok(formatted.length>10000&&formatted.includes('"labels":'));if(lang==='zh-CN')a.match(formatted,/[^\x00-\xff]/);
+      }break;
+    }
     case 'feature-blockbench':{
       require('tsx/cjs');require('./js/util/array_util.js');const {BBYaml}=require('./js/util/yaml.ts');const obj=BBYaml.parse(many(240,i=>`item${i}: ${i}`).join('\n'));a.equal(obj.item239,239);break;
     }
