@@ -1,0 +1,29 @@
+name: Preflight bootstrap generation graph on the release host platform
+on:
+  push:
+    branches: [snapshot-arm-cross-preflight]
+permissions:
+  contents: read
+env:
+  NODE_COMMIT: e9c277643b0249c50f6e6de5413be8a88ea11b6a
+  VARIANT: snapshot
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: .\cross-bootstrap\prepare.ps1
+      - shell: cmd
+        working-directory: ${{ env.NODE_SRC }}
+        run: call vcbuild.bat vs2022 arm64 thin-lto no-cctest v8temporal nobuild projgen
+      - working-directory: ${{ env.NODE_SRC }}
+        run: |
+          $cmd = Select-String -Path libnode.vcxproj -Pattern 'snap-consume.exe.*node_mksnapshot.+node_snapshot.cc' | Select-Object -First 1
+          if (!$cmd) { throw 'No target generator adapter in libnode project' }
+          $cmd.Line.Trim()
+          if (!(Select-String -Path node.sln -Pattern '"node_mksnapshot",')) { throw 'No standalone generator target' }
+          $config = Get-Content config.gypi -Raw
+          if ($config -notmatch "'node_use_node_snapshot': 'true'" -or $config -notmatch "'node_use_node_code_cache': 'false'") { throw 'Wrong configure state' }

@@ -1,0 +1,70 @@
+diff --git a/configure.py b/configure.py
+index bc9ae3fa..e7c14648 100755
+--- a/configure.py
++++ b/configure.py
+@@ -1008,6 +1008,11 @@ parser.add_argument('--without-node-snapshot',
+     default=None,
+     help='Turn off V8 snapshot integration. Currently experimental.')
+ 
++parser.add_argument('--node-snapshot-runner',
++    metavar='PROGRAM',
++    help='Cross builds only: run the target node_mksnapshot via PROGRAM '
++         'to embed the Node.js bootstrap snapshot.')
++
+ parser.add_argument('--without-node-code-cache',
+     action='store_true',
+     dest='without_node_code_cache',
+@@ -2030,10 +2035,23 @@ def configure_node(o):
+       error('--node-snapshot-main is incompatible with cross compilation')
+     o['variables']['node_snapshot_main'] = options.node_snapshot_main
+ 
++  if options.node_snapshot_runner is not None:
++    if not cross_compiling:
++      error('--node-snapshot-runner requires cross compilation')
++    if options.emulator is not None:
++      error('--node-snapshot-runner and --emulator cannot be combined')
++    if options.without_node_snapshot or options.node_builtin_modules_path:
++      error('--node-snapshot-runner requires an embedded Node.js snapshot')
++    runner = os.path.abspath(options.node_snapshot_runner)
++    if not os.path.isfile(runner):
++      error(f'--node-snapshot-runner: file not found: {runner}')
++    o['variables']['node_snapshot_runner'] = [runner]
++
+   if options.without_node_snapshot or options.node_builtin_modules_path:
+     o['variables']['node_use_node_snapshot'] = 'false'
+   else:
+-    o['variables']['node_use_node_snapshot'] = b(not cross_compiling)
++    o['variables']['node_use_node_snapshot'] = b(
++        not cross_compiling or options.node_snapshot_runner is not None)
+ 
+   # Do not use code cache when Node.js is built for collecting coverage of itself, this allows more
+   # precise coverage for the JS built-ins.
+diff --git a/node.gyp b/node.gyp
+index c5f3c99d..6a18bc2f 100644
+--- a/node.gyp
++++ b/node.gyp
+@@ -38,6 +38,7 @@
+     'node_shared_zstd%': 'false',
+     'node_shared%': 'false',
+     'node_snapshot_main%': '',
++    'node_snapshot_runner%': [],
+     'node_use_amaro%': 'true',
+     'node_use_bundled_v8%': 'true',
+     'node_use_lief%': 'false',
+@@ -1139,13 +1140,15 @@
+                   'process_outputs_as_sources': 1,
+                   'inputs': [
+                     '<(node_mksnapshot_exec)',
++                    '<@(node_snapshot_runner)',
+                   ],
+                   'outputs': [
+                     '<(SHARED_INTERMEDIATE_DIR)/node_snapshot.cc',
+                   ],
+                   'action': [
+                     '<@(emulator)',
+-                    '<@(_inputs)',
++                    '<@(node_snapshot_runner)',
++                    '<(node_mksnapshot_exec)',
+                     '<@(_outputs)',
+                   ],
+                 },

@@ -1,0 +1,152 @@
+name: Cross-build and relay the exact Windows Arm bootstrap generator
+on:
+  push:
+    branches: [snapshot-arm-release-lab-v1]
+    paths: ['.github/workflows/cross-bootstrap.yml', 'cross-bootstrap.patch', 'cross-bootstrap/**']
+permissions:
+  contents: read
+  actions: read
+env:
+  NODE_COMMIT: e9c277643b0249c50f6e6de5413be8a88ea11b6a
+  PROFILE_RUN: '46299668783'
+jobs:
+  build:
+    name: cross-${{ matrix.variant }}
+    runs-on: windows-2022
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, snapshot]
+    env:
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: .\cross-bootstrap\prepare.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: x64-training-profile
+          path: ${{ env.NODE_SRC }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.PROFILE_RUN }}
+      - name: Configure cross build (no target execution)
+        working-directory: ${{ env.NODE_SRC }}
+        shell: cmd
+        run: call vcbuild.bat vs2022 arm64 thin-lto no-cctest pgo-use v8temporal nobuild projgen
+      - name: Link exact target generator
+        if: matrix.variant == 'snapshot'
+        working-directory: ${{ env.NODE_SRC }}
+        shell: cmd
+        run: |
+          call "%VS_PATH%\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64 || exit /b 1
+          set UseMultiToolTask=True
+          set EnforceProcessCountAcrossBuilds=True
+          set MultiProcMaxCount=%NUMBER_OF_PROCESSORS%
+          msbuild node.sln /m:2 /t:node_mksnapshot /p:Configuration=Release /p:Platform=ARM64 /clp:NoItemAndPropertyList;Verbosity=minimal /nologo
+      - name: Stage and hash generator
+        if: matrix.variant == 'snapshot'
+        run: |
+          New-Item -ItemType Directory generator
+          Copy-Item "$env:NODE_SRC\out\Release\node_mksnapshot.exe" generator\
+          (Get-FileHash generator\node_mksnapshot.exe).Hash | Tee-Object generator\sha256.txt
+      - if: matrix.variant == 'snapshot'
+        uses: actions/upload-artifact@v4
+        with:
+          name: target-generator
+          path: generator/
+          if-no-files-found: error
+      - if: matrix.variant == 'snapshot'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cross-bootstrap/wait.sh target-source generate-on-arm
+      - if: matrix.variant == 'snapshot'
+        uses: actions/download-artifact@v4
+        with:
+          name: target-source
+          path: returned
+      - name: Link release binary on the x64 host
+        working-directory: ${{ env.NODE_SRC }}
+        shell: cmd
+        run: call vcbuild.bat vs2022 arm64 thin-lto no-cctest pgo-use v8temporal noprojgen
+      - name: Preserve build provenance (no execution on x64)
+        run: |
+          New-Item -ItemType Directory payload
+          Copy-Item "$env:NODE_SRC\Release\node.exe" payload\
+          Copy-Item "$env:NODE_SRC\.used_configure_flags" payload\flags.txt
+          Copy-Item "$env:NODE_SRC\config.gypi" payload\
+          (Get-FileHash payload\node.exe).Hash > payload\sha256.txt
+          (Get-FileHash "$env:NODE_SRC\node.profdata").Hash > payload\profile.txt
+          if ($env:VARIANT -eq 'snapshot') { Copy-Item returned\sha256.txt payload\relay.txt }
+          Get-Item payload\node.exe | Select-Object Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-input-${{ matrix.variant }}
+          path: payload/
+          if-no-files-found: error
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 155
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash cross-bootstrap/wait.sh target-generator cross-snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+  generate:
+    name: generate-on-arm
+    needs: gate
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: target-generator
+          path: generator
+      - run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64') { throw 'Not an Arm host' }
+          $exe = 'generator\node_mksnapshot.exe'
+          $sha = (Get-FileHash $exe).Hash
+          if ($sha -ne (Get-Content generator\sha256.txt)) { throw 'Generator mismatch' }
+          $pe = [IO.BinaryReader]::new([IO.File]::OpenRead((Resolve-Path $exe)))
+          try { $pe.BaseStream.Position=60; $offset=$pe.ReadInt32(); $pe.BaseStream.Position=$offset+4; if ($pe.ReadUInt16() -ne 0xaa64) { throw 'Generator not PE ARM64' } } finally { $pe.Close() }
+          New-Item -ItemType Directory returned
+          & ".\$exe" returned\node_snapshot.cc
+          $file = Get-Item returned\node_snapshot.cc
+          if ($file.Length -le 1024) { throw 'Missing generated snapshot' }
+          @($sha,(Get-FileHash $file).Hash) | Set-Content returned\sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-source
+          path: returned/
+          if-no-files-found: error
+  verify:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cross-input-*
+          path: pair
+      - run: .\cross-bootstrap\validate.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-v26.13.1-arm64-cross-baseline-pgo
+          path: pair/cross-input-baseline/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-v26.13.1-arm64-cross-snapshot-pgo
+          path: pair/cross-input-snapshot/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-validation
+          path: evidence/
