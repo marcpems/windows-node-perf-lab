@@ -57,5 +57,24 @@ for (const label of modes) {
     ratioToBaseline:median(observed.map((r,i)=>r.ms/ref[i].ms)),
     rssDifference:median(observed.map((r,i)=>r.rss-ref[i].rss)) };
 }
-fs.writeFileSync(output, JSON.stringify({controls,stats,rows},null,2));
-console.log(stats,controls);
+let seed = 1559;
+function interval(values) {
+  const samples = [];
+  for (let i=0;i<5000;i++) {
+    const sample = values.map(()=>{
+      seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
+      return values[Math.floor(seed / 2**32 * values.length)];
+    });
+    samples.push(median(sample));
+  }
+  samples.sort((a,b)=>a-b);
+  return [median(values),samples[125],samples[4874]];
+}
+const contrasts = {};
+for (const [a,b] of (mode === 'aa' ? [['b','a']] : [['snapshot','baseline'],['snapshot','off'],['off','baseline']])) {
+  const x = rows.filter(r=>r.label===a), y = rows.filter(r=>r.label===b);
+  contrasts[`${a}/${b}`] = { launchRatio:interval(x.map((r,i)=>r.ms/y[i].ms)),
+    rssBytesDifference:interval(x.map((r,i)=>r.rss-y[i].rss)) };
+}
+fs.writeFileSync(output, JSON.stringify({controls,stats,contrasts,rows},null,2));
+console.log(stats,controls,contrasts);

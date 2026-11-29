@@ -47,4 +47,11 @@ foreach ($variant in 'baseline','snapshot') {
     & $exe -e "require('node:assert/strict').equal(new Temporal.PlainDate(2026,1,1).year,2026);const { Worker }=require('node:worker_threads');new Worker('import(`"node:url`")',{eval:true}).once('exit',c=>require('node:assert/strict').equal(c,0))"
   } finally { Pop-Location }
 }
+$official = "$root\evidence\official.exe"
+Invoke-WebRequest https://nodejs.org/dist/v26.13.1/win-arm64/node.exe -OutFile $official
+if ((Get-FileHash $official).Hash -ne '00edc356a01d7fe586beebe7519bb1acdff9dd62064ce4cf12ff1ed4a8d1810e' -or
+    (Get-AuthenticodeSignature $official).Status -ne 'Valid') { throw 'Official Arm anchor mismatch' }
+& $official -p 'JSON.stringify(process.config.variables)' > evidence\official.json
+Remove-Item -LiteralPath $official
+node bootstrap-measure\compare-config.cjs pair\cross-input-baseline\config.json pair\cross-input-snapshot\config.json evidence\official.json evidence\config-differences.json
 node bootstrap-measure\measure.cjs pair\cross-input-baseline\node.exe pair\cross-input-snapshot\node.exe matched evidence\paired.json
