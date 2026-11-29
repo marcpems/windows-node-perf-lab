@@ -1,0 +1,9 @@
+{
+  "name": "node-windows-compile-probe",
+  "private": true,
+  "dependencies": {
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "rollup": "4.69.0"
+  }
+}

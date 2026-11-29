@@ -1,0 +1,35 @@
+name: Windows module compile cache guardrails
+on:
+  push:
+    branches: [main]
+    paths: ['compile-probe/**', '.github/workflows/compile-probe.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: windows-11-arm, arch: arm64 }
+          - { host: windows-2025, arch: x64 }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, sparse-checkout: compile-probe }
+      - uses: actions/setup-node@v4
+        with: { node-version: '26.13.1', architecture: '${{ matrix.arch }}' }
+      - working-directory: compile-probe
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node -e "require('node:assert/strict').equal(process.arch,'${{ matrix.arch }}')"
+          npm.cmd install --ignore-scripts --include=optional --no-audit --no-fund --registry=https://registry.npmjs.org
+          node run.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compile-${{ matrix.arch }}
+          path: |
+            compile-probe/results.json
+            compile-probe/package-lock.json
