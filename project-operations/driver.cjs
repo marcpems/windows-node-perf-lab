@@ -26,6 +26,21 @@ const save=()=>{
  const k=crypto.randomBytes(32),iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',k,iv),ct=Buffer.concat([c.update(data),c.final()]);
  fs.writeFileSync('samples.enc',JSON.stringify({iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),key:crypto.publicEncrypt({key:fs.readFileSync(path.join(root,'public.pem')),oaepHash:'sha256'},k).toString('base64'),data:ct.toString('base64')}));
 };
+function isolateProfiles(dir,rootPid){
+ const result=[],all=fs.readdirSync(dir).filter(x=>x.endsWith('.cpuprofile'));
+ for(const name of all.slice(0,64)){
+  const p=path.join(dir,name);if(fs.statSync(p).size>32e6){result.push({skipped:'over 32 MB'});continue;}
+  const data=JSON.parse(fs.readFileSync(p));const nodes=new Map(data.nodes.map(n=>[n.id,n.callFrame])),hits={};
+  for(const id of data.samples||[]){
+   const f=nodes.get(id);if(!f)continue;let url=f.url.replaceAll('\\','/');
+   url=url.includes('/node_modules/')?'pkg:'+url.split('/node_modules/').pop():url.startsWith('node:')?url:url.includes('/checkout/')?'project:'+url.split('/checkout/').pop():url?'source/driver/other':'runtime';
+   const key=`${url}:${f.functionName||'(anonymous)'}`;hits[key]=(hits[key]||0)+1;
+  }
+  const parts=name.split('.'),group=(Number(parts[3])===rootPid?'measuring-process':'child-process')+'/'+(Number(parts[4])?'worker':'main');
+  result.push({group,total:(data.samples||[]).length,top:Object.entries(hits).sort((a,b)=>b[1]-a[1]).slice(0,16)});
+ }
+ return {fileCount:all.length,isolates:result};
+}
 for (const id of ids){
  let row={id,samples:[],diagnostics:{}},phase='setup';rows.push(row);
  const dir=path.join(basedir,id);
@@ -77,6 +92,14 @@ for (const id of ids){
    if(metrics.arch!==arch)throw Error('non-native runtime');
    return {v,round,wall,...metrics};
   };
+  if(process.env.OPS_PROFILE_ONLY==='1'){
+   phase='process-tree profiling';const pd=path.join(dir,'private-prof');fs.mkdirSync(pd);
+   fs.copyFileSync(bins.release,exe);const cp=spawnSync(exe,['tasks.cjs',id,'profile-tree'],{cwd:dir,timeout:build?160000:60000,env:{...safeEnv,NODE_OPTIONS:`--cpu-prof --cpu-prof-dir=${pd}`},encoding:'utf8',maxBuffer:5e6});
+   if(cp.status!==0)throw Error(String(cp.stderr||cp.error).slice(-1000));
+   const m=JSON.parse(fs.readFileSync(path.join(dir,'metrics.json')));if(m.arch!==arch)throw Error('wrong architecture');
+   row.diagnostics.processTree=isolateProfiles(pd,cp.pid);if(!row.diagnostics.processTree.fileCount)throw Error('no CPU profile');
+   row.status='diagnostic-ok';continue;
+  }
   if(bins.counts){
    phase='native JSON diagnostic';
    fs.copyFileSync(bins.counts,exe);const m=path.join(dir,'metrics.native');
