@@ -64,7 +64,10 @@
       "validatorCommit": "6f36b896e2f1a8e2d2a41d9e4616fc48a316c641",
       "validatorJob": 141328712331,
       "name": "arm64-counts",
-      "sha256": null
+      "sha256": "82dea1a21bb80efda4c0a2994e78d6287079c7594b0cad5d370144ba499ec975",
+      "artifactID": 15309699661,
+      "zipDigest": "sha256:579a10f2e2b2e1a5994c99ea3988eb31dcff6e01f7494d315b678d0a9f37e91b",
+      "attestJob": 141328712331
     }
   }
 }
