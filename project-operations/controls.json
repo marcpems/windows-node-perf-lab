@@ -16,7 +16,10 @@
       "repo": "marcpems/windows-node-perf-lab",
       "run": "46251171555",
       "name": "x64-parser",
-      "sha256": null
+      "sha256": "d90fcfa2de4bc962b166025f9b14e18367fe4db2a4f535f04b167ed6e6011708",
+      "artifactID": 15309218206,
+      "zipDigest": "sha256:971be55543eae3d8b0c2f80058e77d2239063a940aec5097553d862b0e43cb6b",
+      "attestJob": 141309510180
     },
     "counts": {
       "repo": "marcpems/windows-node-perf-lab",
