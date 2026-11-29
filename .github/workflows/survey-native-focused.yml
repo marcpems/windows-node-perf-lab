@@ -20,6 +20,11 @@ on:
         required: true
         type: choice
         options: [split, parser]
+      suite:
+        description: Primary suite or common-path split replication
+        type: choice
+        required: true
+        options: [primary, replica]
 permissions:
   contents: read
   actions: read
@@ -94,12 +99,18 @@ jobs:
         shell: pwsh
         env:
           VARIANT: ${{ inputs.variant }}
+          SUITE: ${{ inputs.suite }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          node survey-native\focused-json.cjs run pair\stock\node.exe pair\candidate\node.exe $env:VARIANT results.json
+          if ($env:SUITE -eq 'replica') {
+            if ($env:VARIANT -ne 'split') {throw 'replica is for split controls'}
+            node survey-native\container-replica.cjs run pair\stock\node.exe pair\candidate\node.exe results.json
+          } else {
+            node survey-native\focused-json.cjs run pair\stock\node.exe pair\candidate\node.exe $env:VARIANT results.json
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: focused-${{ inputs.arch }}-${{ inputs.variant }}
+          name: ${{ inputs.suite }}-${{ inputs.arch }}-${{ inputs.variant }}
           path: results.json
           if-no-files-found: error
           retention-days: 30
