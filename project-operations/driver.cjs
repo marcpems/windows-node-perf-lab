@@ -62,7 +62,8 @@ for (const id of ids){
   }
   const pkg=build?[]:source?[...(['node','api'].includes(source.runner)?['tsx@4.20.6']:['vitest@3.2.4']),...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
   row.packageSpecs=pkg;
-  row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,build?240000:150000);
+  const installBudget=build&&arch==='arm64'&&['build-uptime-kuma','build-fluent-reader'].includes(id)?600000:build?240000:150000;
+  row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,installBudget);
   row.lockSha=sha(path.join(installDir,'package-lock.json'));
   if(!build)row.resolved=Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir,'package-lock.json'))).packages).filter(([k])=>k).map(([k,v])=>[k,[v.version,v.integrity]]));
   fs.copyFileSync(path.join(root,'tasks.cjs'),path.join(dir,'tasks.cjs'));
