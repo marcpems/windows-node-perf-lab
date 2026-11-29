@@ -20,7 +20,9 @@
     },
     "counts": {
       "repo": "marcpems/windows-node-perf-lab",
-      "run": "46251651555",
+      "run": "46257287098",
+      "validatorCommit": "6f36b896e2f1a8e2d2a41d9e4616fc48a316c641",
+      "validatorJob": 141328709403,
       "name": "x64-counts",
       "sha256": null
     }
@@ -55,7 +57,9 @@
     },
     "counts": {
       "repo": "marcpems/windows-node-perf-lab",
-      "run": "46251651043",
+      "run": "46257288018",
+      "validatorCommit": "6f36b896e2f1a8e2d2a41d9e4616fc48a316c641",
+      "validatorJob": 141328712331,
       "name": "arm64-counts",
       "sha256": null
     }
