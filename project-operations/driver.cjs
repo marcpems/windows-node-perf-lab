@@ -78,7 +78,7 @@ for (const id of ids){
   const tool=source?.runner==='node'&&!source.files.some(x=>/\.[mc]?tsx?$/.test(x))?[]:['node','api'].includes(source?.runner)?['tsx@4.20.6']:['vitest@3.2.4'];
   const pkg=build?[]:source?[...tool,...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
   row.packageSpecs=pkg;
-  const installBudget=build&&arch==='arm64'&&['build-uptime-kuma','build-fluent-reader'].includes(id)?600000:build?240000:150000;
+  const installBudget=build&&arch==='arm64'&&['build-uptime-kuma','build-fluent-reader','build-fluent-processes'].includes(id)?600000:build?240000:150000;
   row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,installBudget);
   row.lockSha=sha(path.join(installDir,'package-lock.json'));
   if(!build&&!lockfiles[row.lockSha])lockfiles[row.lockSha]=require('node:zlib').gzipSync(fs.readFileSync(path.join(installDir,'package-lock.json'))).toString('base64');

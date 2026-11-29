@@ -72,6 +72,13 @@
       "dist-js/index.js"
     ]
   },
+  "build-fluent-processes": {
+    "repo": "yang991178/fluent-reader",
+    "sha": "5912070309759eff37204a5046caba3c780fa4c0",
+    "argv": ["-e", "const w=require('webpack'),c=require('./webpack.config.js').filter(x=>['electron-main','electron-preload'].includes(x.target));if(c.length!==2)throw Error('missing configs');w(c,(e,s)=>{if(e||s.hasErrors())process.exitCode=1;});"],
+    "clean": ["dist"],
+    "outputs": ["dist/electron.js","dist/preload.js"]
+  },
   "build-zy-player": {
     "repo": "Hunlongyu/ZY-Player",
     "sha": "68fd0d0c6ae79de3d1a7400a85d704f3717e1140",
