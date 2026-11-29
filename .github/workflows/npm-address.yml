@@ -1,0 +1,45 @@
+name: npm config address A-B
+on:
+  push:
+    branches: [main]
+    paths: ['survey-npm/**', '.github/workflows/npm-address.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: windows-11-arm
+            arch: arm64
+            sha: 181ebe431b90787113a9e4fc80d38ce86d37888a353a0386de44d2872e48cb97
+          - host: windows-2025
+            arch: x64
+            sha: e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: survey-npm
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = 'node-v26.13.1-win-${{ matrix.arch }}'
+          curl.exe -fsSLo release.zip "https://nodejs.org/dist/v26.13.1/$archive.zip"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash release.zip).Hash -ne '${{ matrix.sha }}') { throw 'release checksum' }
+          tar.exe -xf release.zip
+          if ($LASTEXITCODE -ne 0) { throw 'release extraction' }
+          $node = ".\$archive\node.exe"
+          & $node -e "require('node:assert/strict').equal(process.arch,'${{ matrix.arch }}')"
+          if ($LASTEXITCODE -ne 0) { throw 'architecture' }
+          & $node survey-npm\run.cjs result.json
+          if ($LASTEXITCODE -ne 0) { throw 'experiment failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-address-${{ matrix.arch }}
+          path: result.json
+          if-no-files-found: error
