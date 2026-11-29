@@ -4,7 +4,10 @@ const cp = require('node:child_process');
 const exe = process.argv[2];
 const code = `
 const assert=require('node:assert/strict');
-for (const s of ['中'.repeat(4096),'中"'.repeat(2048),'文'.repeat(99)+'\\n','simple', '文\\ud800']) {
+for (const input of ['中'.repeat(4096),'中"'.repeat(2048),'文'.repeat(99)+'\\n','simple', '文\\ud800']) {
+  // Cons strings can take a legitimate slow fallback. Exercise the fast path
+  // with a flat string and preserve even unpaired surrogate code units.
+  const s=Buffer.from(input,'utf16le').toString('utf16le');
   const o={message:s};
   for(let i=0;i<8;i++){
     const js=JSON.stringify(o),slow=JSON.stringify(o,null,1);
