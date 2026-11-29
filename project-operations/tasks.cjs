@@ -37,7 +37,7 @@ async function work(id) {
       const ctx=await startVitest('test',[meta.test],{watch:false,run:true,globals:true,include:[meta.test],config:false,passWithNoTests:false,reporters:['dot'],pool:'threads',poolOptions:{threads:{singleThread:true}},maxWorkers:1,minWorkers:1,environment:meta.environment||'node',setupFiles:meta.jestSpies?['./test-spies.mjs']:[],cache:false});
       try{
         const files=ctx?.state.getFiles()||[];
-        const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass'){passed++;testBodyMs+=t.result.duration||0;}for(const x of t.tasks||[])inspect(x);};
+        const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass'){passed++;testBodyMs+=t.result.duration||0;if(process.argv[3]==='rollup-verify')(globalThis.caseNames??=[]).push(t.name);}for(const x of t.tasks||[])inspect(x);};
         files.forEach(inspect);
       }finally{await ctx?.close();}
     }
@@ -268,6 +268,11 @@ async function run(){
   }
   if(mode==='profile'){session=new(require('node:inspector').Session)();session.connect();await post('Profiler.enable');await post('Profiler.start');}
   const t=performance.now(),cpu=process.cpuUsage();await work(id);const ms=performance.now()-t,c=process.cpuUsage(cpu);
+  if(mode==='rollup-verify'){
+    const mod=file.resolve('node_modules/rollup/dist/native.js');
+    a.ok(require.cache[mod]?.loaded,'expected Rollup native.js was not loaded');
+    fs.writeFileSync('rollup-verified.json',JSON.stringify({file:file.relative(process.cwd(),mod),version:require('rollup/package.json').version,sha256:require('node:crypto').createHash('sha256').update(fs.readFileSync(mod)).digest('hex'),caseNames:globalThis.caseNames}));
+  }
   let top,profileSamples;
   if(session){
     const {profile}=await post('Profiler.stop');session.disconnect();

@@ -6,7 +6,7 @@ const basedir=path.join(process.env.RUNNER_TEMP,'work-samples');
 fs.mkdirSync(basedir,{recursive:true});
 const safeEnv=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|SYSTEMDRIVE|HOMEDRIVE|HOMEPATH|TEMP|TMP|COMSPEC|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|PROGRAMFILES(?:\(X86\))?|WINDIR)$/i.test(k)));
 Object.assign(safeEnv,{CI:'true',NO_COLOR:'1',DO_NOT_TRACK:'1',NODE_NO_WARNINGS:'1',NPM_CONFIG_FETCH_RETRIES:'1',NPM_CONFIG_UPDATE_NOTIFIER:'false'});
-const rows=[],machine={arch,cpu:os.cpus()[0].model,logical:os.cpus().length,os:os.release(),image:process.env.ImageVersion,sha:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID};
+const rows=[],lockfiles={},machine={arch,cpu:os.cpus()[0].model,logical:os.cpus().length,os:os.release(),image:process.env.ImageVersion,sha:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID};
 const sha = p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 function cmd(exe,args,cwd,timeout,env=safeEnv){
  const t=performance.now(),p=spawnSync(exe,args,{cwd,timeout,env,encoding:'utf8',maxBuffer:5e6});
@@ -22,7 +22,7 @@ const vars=Object.keys(bins).filter(x=>x!=='counts').sort();if(!vars.length&&!bi
 const hashes=Object.fromEntries(Object.entries(bins).map(([v,p])=>[v,sha(p)]));
 const exe=path.join(basedir,'runtime','node.exe');fs.mkdirSync(path.dirname(exe),{recursive:true});
 const save=()=>{
- const data=Buffer.from(JSON.stringify({version:2,machine,variants:hashes,rows}));
+ const data=Buffer.from(JSON.stringify({version:3,machine,variants:hashes,lockfiles,rows}));
  const k=crypto.randomBytes(32),iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',k,iv),ct=Buffer.concat([c.update(data),c.final()]);
  fs.writeFileSync('samples.enc',JSON.stringify({iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),key:crypto.publicEncrypt({key:fs.readFileSync(path.join(root,'public.pem')),oaepHash:'sha256'},k).toString('base64'),data:ct.toString('base64')}));
 };
@@ -81,6 +81,7 @@ for (const id of ids){
   const installBudget=build&&arch==='arm64'&&['build-uptime-kuma','build-fluent-reader'].includes(id)?600000:build?240000:150000;
   row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,installBudget);
   row.lockSha=sha(path.join(installDir,'package-lock.json'));
+  if(!build&&!lockfiles[row.lockSha])lockfiles[row.lockSha]=require('node:zlib').gzipSync(fs.readFileSync(path.join(installDir,'package-lock.json'))).toString('base64');
   if(!build)row.resolved=Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir,'package-lock.json'))).packages).filter(([k])=>k).map(([k,v])=>[k,[v.version,v.integrity]]));
   fs.copyFileSync(path.join(root,'tasks.cjs'),path.join(dir,'tasks.cjs'));
   if(id==='webpack'||id==='vite'){
@@ -93,6 +94,26 @@ for (const id of ids){
    if(metrics.arch!==arch)throw Error('non-native runtime');
    return {v,round,wall,...metrics};
   };
+  if(process.env.OPS_ROLLUP_PAIR==='1'){
+   phase='Rollup paired verification';const a=require('node:assert/strict');a.equal(id,'unit-open-webui');
+   const mod=path.join(dir,'node_modules','rollup','dist','native.js'),stock=fs.readFileSync(mod,'utf8');
+   const from="base: isMingw32() ? 'win32-x64-gnu' : 'win32-x64-msvc'";
+   a.equal(stock.split(from).length,2);
+   const variants={stock,lazy:stock.replace(from,"get base() { return isMingw32() ? 'win32-x64-gnu' : 'win32-x64-msvc'; }")};
+   const inputs=()=>Object.fromEntries(source.files.map(f=>[f,sha(path.join(dir,f))]));
+   const evidence=row.diagnostics.rollup={inputs:inputs(),variants:{},pairs:[]};let names;
+   for(const [k,text] of Object.entries(variants)){
+    fs.writeFileSync(mod,text);run('release','rollup-verify',-1);
+    const loaded=JSON.parse(fs.readFileSync(path.join(dir,'rollup-verified.json')));
+    a.equal(loaded.sha256,sha(mod));a.equal(loaded.version,'4.69.0');a.equal(loaded.caseNames.length,4);if(names)a.deepEqual(names,loaded.caseNames);names=loaded.caseNames;evidence.variants[k]=loaded;
+   }
+   phase='Rollup paired timing';
+   for(let i=0;i<10;i++){const pair={round:i};for(const k of i%2?['lazy','stock']:['stock','lazy']){
+    fs.writeFileSync(mod,variants[k]);a.equal(sha(mod),evidence.variants[k].sha256);const val=run('release','time',i);a.equal(val.passedCases,4);pair[k]=val;
+   }evidence.pairs.push(pair);}
+   a.deepEqual(evidence.inputs,inputs());a.equal(sha(path.join(dir,'package-lock.json')),row.lockSha);
+   row.status='diagnostic-ok';continue;
+  }
   if(process.env.OPS_PROFILE_ONLY==='1'){
    phase='process-tree profiling';const pd=path.join(dir,'private-prof');fs.mkdirSync(pd);
    fs.copyFileSync(bins.release,exe);const cp=spawnSync(exe,['tasks.cjs',id,'profile-tree'],{cwd:dir,timeout:build?160000:60000,env:{...safeEnv,NODE_OPTIONS:`--cpu-prof --cpu-prof-dir=${pd}`},encoding:'utf8',maxBuffer:5e6});
