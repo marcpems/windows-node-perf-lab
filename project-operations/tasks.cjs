@@ -6,6 +6,16 @@ const os = require('node:os');
 const many = (n, fn) => Array.from({ length:n }, (_, i) => fn(i));
 const words = many(120, i => `entry-${i}`).join(' ');
 const src = many(150, i => `export const item${i}: number = ${i};`).join('\n');
+if(process.argv[3]==='native'){
+  const cp=require('node:child_process'),original=cp.spawnSync;
+  cp.spawnSync=function(...args){
+    const r=Reflect.apply(original,this,args);
+    for(const line of String(r.stderr||'').split(/\r?\n/)){
+      if(/^NODE_PERF_JSON_V1=\[[0-9,[\]\s]*\]$/.test(line))process.stderr.write(line+'\n');
+    }
+    return r;
+  };
+}
 
 async function work(id) {
   if(fs.existsSync('build-operation.json')){
@@ -204,6 +214,12 @@ async function work(id) {
     }
     case 'feature-blockbench':{
       require('tsx/cjs');const {BBYaml}=require('./js/util/yaml.ts');const obj=BBYaml.parse(many(240,i=>`item${i}: ${i}`).join('\n'));a.equal(obj.item239,239);break;
+    }
+    case 'webui-minifier':{
+      fs.mkdirSync('third_party/node',{recursive:true});if(!fs.existsSync('third_party/node/node_modules'))fs.symlinkSync(file.resolve('node_modules'),'third_party/node/node_modules','junction');
+      const tools='ui/webui/resources/tools',fixtures=tools+'/tests/minify_js';fs.mkdirSync('out',{recursive:true});
+      const p=require('node:child_process').spawnSync(process.execPath,[tools+'/minify_js.js','--in_folder',fixtures,'--out_folder','out','foo.js','bar.js'],{encoding:'utf8',timeout:15000});if(p.status!==0)throw Error(String(p.stderr).slice(-1000));
+      for(const n of ['foo','bar'])a.equal(fs.readFileSync(`out/${n}.js`,'utf8'),fs.readFileSync(`${fixtures}/${n}_expected.js`,'utf8'));break;
     }
     case 'pm2':{
       process.env.PM2_HOME=file.resolve('pm2-state');const c=require('pm2/lib/Common');const doc='apps:\n'+many(40,i=>`  - name: service-${i}\n    script: worker-${i}.js`).join('\n');for(let i=0;i<25;i++)a.equal(c.parseConfig(doc,'ecosystem.yaml').apps[39].name,'service-39');break;

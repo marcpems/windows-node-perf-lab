@@ -1097,5 +1097,21 @@
     ],
     "runner": "mocha",
     "packages": []
+  },
+  "webui-minifier": {
+    "repo": "chromium/chromium",
+    "sha": "dc29041227b4062bc463237d12e502c54e771130",
+    "runner": "api",
+    "operation": "Run Chromium WebUI minify_js.js on two upstream JS inputs, byte-compare both results with upstream goldens; developer build step, not browser execution",
+    "files": [
+      "ui/webui/resources/tools/minify_js.js",
+      "ui/webui/resources/tools/tests/minify_js/foo.js",
+      "ui/webui/resources/tools/tests/minify_js/foo_expected.js",
+      "ui/webui/resources/tools/tests/minify_js/bar.js",
+      "ui/webui/resources/tools/tests/minify_js/bar_expected.js"
+    ],
+    "packages": [
+      "terser@5.37.0"
+    ]
   }
 }
