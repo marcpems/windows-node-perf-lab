@@ -73,6 +73,24 @@
       "artifactID": 15309699661,
       "zipDigest": "sha256:579a10f2e2b2e1a5994c99ea3988eb31dcff6e01f7494d315b678d0a9f37e91b",
       "attestJob": 141328712331
+    },
+    "baseline": {
+      "repo": "marcpems/windows-node-perf-lab",
+      "run": "46307688794",
+      "name": "node-v26.13.1-arm64-cross-baseline-pgo",
+      "sha256": "6c4007ab84092eb8736b8aefb5be2ecaf24cdb86a52c51dc864c70f763cfbe92",
+      "artifactID": 15332807528,
+      "zipDigest": "sha256:90608533f96c3fe998405932482d8879a3a11c5c8e9ad1ad91d318e4a9b92629",
+      "attestJob": 141521850082
+    },
+    "candidate": {
+      "repo": "marcpems/windows-node-perf-lab",
+      "run": "46307688794",
+      "name": "node-v26.13.1-arm64-cross-snapshot-pgo",
+      "sha256": "78dd2ba6aa1f550f1c9cf6c1dc8b33c23dd9fd964ba167f1942c7eb0eee00769",
+      "artifactID": 15333091983,
+      "zipDigest": "sha256:dfd111ec5790fc7f9d385f66adc0e098522feef53ee9c0c624b92e4b65424208",
+      "attestJob": 141521850082
     }
   }
 }
