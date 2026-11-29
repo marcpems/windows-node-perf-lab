@@ -139,8 +139,8 @@ for (const id of ids){
   for(let r=0;r<nr;r++){const order=vars.map((_,j)=>vars[(j+Math.floor(r/2))%vars.length]);if(r%2)order.reverse();
    for(const v of order)row.samples.push(run(v,'time',r));}
   phase='diagnostics';const v=vars.includes('stock')?'stock':vars[0];
-  for(const mode of (build?[]:['reach','profile'])) {try{row.diagnostics[mode]=run(v,mode,-1);}catch(e){row.diagnostics[mode]={error:e.message};}}
-  if(vars.includes('stock')&&['typescript','prettier','pnpm'].includes(id)){
+  for(const mode of (build||process.env.OPS_MATCHED_ONLY==='1'?[]:['reach','profile'])) {try{row.diagnostics[mode]=run(v,mode,-1);}catch(e){row.diagnostics[mode]={error:e.message};}}
+  if(vars.includes('stock')&&!(arch==='x64'&&process.env.OPS_MATCHED_ONLY==='1')&&['typescript','prettier','pnpm'].includes(id)){
    const args=id==='typescript'?['node_modules/typescript/bin/tsc','--noEmit','--skipLibCheck','input.ts']:
     id==='prettier'?['node_modules/prettier/bin/prettier.cjs','--check','input.ts']:['node_modules/pnpm/bin/pnpm.cjs','list','--json','--depth=0'];
    fs.writeFileSync(path.join(dir,'input.ts'),'export const count: number = 42;\n');fs.copyFileSync(bins.stock,exe);

@@ -10,7 +10,7 @@ on:
         description: release, x64-pair or matched
         required: true
         type: choice
-        options: [release, x64-pair, matched, native-counts, profiles-release, rollup-release]
+        options: [release, x64-pair, matched, parser-pair, native-counts, profiles-release, rollup-release]
         default: release
       architectures:
         description: Native standard hosted runners to use
@@ -78,7 +78,7 @@ jobs:
             }
           } else {
             $catalog=Get-Content project-operations\controls.json -Raw|ConvertFrom-Json -AsHashtable
-            $names=if($env:VARIANTS -eq 'native-counts'){@('counts')}else{@('stock','split','parser')}
+            $names=if($env:VARIANTS -eq 'native-counts'){@('counts')}elseif($env:VARIANTS -eq 'parser-pair'){@('stock','parser')}else{@('stock','split','parser')}
             foreach($n in $names){
               $item=$catalog[$arch][$n]
               if(!$item -or $item.sha256 -notmatch '^[a-fA-F0-9]{64}$'){throw "Missing verified $arch $n catalog checksum"}
@@ -95,6 +95,7 @@ jobs:
           TASKS: ${{ matrix.tasks }}
           OPS_PROFILE_ONLY: ${{ inputs.variants == 'profiles-release' && '1' || '0' }}
           OPS_ROLLUP_PAIR: ${{ inputs.variants == 'rollup-release' && '1' || '0' }}
+          OPS_MATCHED_ONLY: ${{ (inputs.variants == 'matched' || inputs.variants == 'parser-pair') && '1' || '0' }}
         run: |
           $ids=$env:TASKS.Split(' ')
           node project-operations\driver.cjs $env:ARCH @ids

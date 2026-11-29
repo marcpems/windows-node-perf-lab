@@ -30,19 +30,28 @@
       "repo": "marcpems/windows-node-perf-lab",
       "run": "46251322850",
       "name": "arm64-stock",
-      "sha256": null
+      "sha256": "8efcb39839de4d91b4c17931010625f5fbb2d87d059227a9e38b17db11202263",
+      "artifactID": 15307733578,
+      "zipDigest": "sha256:8a51684c17f83cc8631675b17846c6f99d136f5b8f9b550cd2e9af64e883e546",
+      "attestJob": 141309980377
     },
     "split": {
       "repo": "marcpems/windows-node-perf-lab",
       "run": "46251511022",
       "name": "arm64-split",
-      "sha256": null
+      "sha256": "e85f8a36aa8fd331f14a37ff4dbc358b5732b8a66862bed75933bb6489baf2b2",
+      "artifactID": 15307453402,
+      "zipDigest": "sha256:fc88fda3d676917a0bcedf1f4cb5c0f2409c1ff65ce82047f3a5af9987574da0",
+      "attestJob": 141310557874
     },
     "parser": {
       "repo": "marcpems/windows-node-perf-lab",
       "run": "46251511022",
       "name": "arm64-parser",
-      "sha256": null
+      "sha256": "92e9cc524f7a08819d46b80c43a711c3a98b1ea97fb6f0c603d7a9f99d5b2b33",
+      "artifactID": 15308147534,
+      "zipDigest": "sha256:e78838b83a2ef0eed9cc65f2970f2235fb7d953fee9ab0299c6bfc7c11d3e775",
+      "attestJob": 141310558097
     },
     "counts": {
       "repo": "marcpems/windows-node-perf-lab",
