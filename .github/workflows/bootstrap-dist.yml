@@ -1,0 +1,26 @@
+name: Signed Windows release bootstrap controls
+on:
+  push:
+    branches: [snapshot-arm-release-lab-v1]
+    paths: ['.github/workflows/bootstrap-dist.yml', 'bootstrap-measure/dist.ps1']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      matrix:
+        include:
+          - {arch: x64, runner: windows-2025, sha: f5109dc868ec38703ad8f305e0aceece717cb60d4889873f434017af4e96cccb}
+          - {arch: arm64, runner: windows-11-arm, sha: 00edc356a01d7fe586beebe7519bb1acdff9dd62064ce4cf12ff1ed4a8d1810e}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: .\bootstrap-measure\dist.ps1 ${{ matrix.arch }} ${{ matrix.sha }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-control-${{ matrix.arch }}
+          path: evidence/
+          if-no-files-found: error
