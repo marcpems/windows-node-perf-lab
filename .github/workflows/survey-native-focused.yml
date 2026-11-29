@@ -1,0 +1,90 @@
+name: Native Windows JSON shape comparisons
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Native control build run ID in this repository
+        required: true
+        type: string
+      arch:
+        description: Native runner architecture
+        required: true
+        type: choice
+        options: [x64, arm64]
+      variant:
+        description: Compare against stock
+        required: true
+        type: choice
+        options: [split, parser]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ${{ inputs.arch == 'arm64' && 'windows-11-arm' || 'windows-2025' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.arch == 'arm64'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: arm64-stock
+          path: pair/stock
+      - uses: actions/download-artifact@v4
+        if: inputs.arch == 'x64'
+        with:
+          github-token: ${{ github.token }}
+          repository: marcpems/node
+          run-id: 46140915336
+          name: stock
+          path: pair/stock
+      - uses: actions/download-artifact@v4
+        if: inputs.arch == 'x64' && inputs.variant == 'split'
+        with:
+          github-token: ${{ github.token }}
+          repository: marcpems/node
+          run-id: 46151004088
+          name: split
+          path: pair/candidate
+      - uses: actions/download-artifact@v4
+        if: inputs.arch != 'x64' || inputs.variant != 'split'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: ${{ inputs.arch }}-${{ inputs.variant }}
+          path: pair/candidate
+      - name: Validate artifacts, runtime and functional parity
+        shell: pwsh
+        env:
+          ARCH: ${{ inputs.arch }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne $env:ARCH) {throw 'wrong host'}
+          $known = @{stock='13fc8e1add732f4ee5eadbdef3931009c042f7f223efa80cc32ffefe327f17ab';candidate='7acf22c093dc473a3a57fd3762c40b166324e43504eff081c7f950aeadcba43b'}
+          foreach ($kind in 'stock','candidate') {
+            $exe = ".\pair\$kind\node.exe"
+            $hash = (Get-FileHash $exe).Hash
+            if ($env:ARCH -eq 'x64' -and ($kind -eq 'stock' -or $env:VARIANT -eq 'split') -and $hash -ne $known[$kind]) {throw "unexpected binary $hash"}
+            Write-Host "$kind SHA256 $hash"
+            & $exe -e "const a=require('node:assert/strict');a.equal(process.arch,process.env.ARCH);a.equal(process.version,'v26.13.2-pre');const c=process.config.variables;a.ok(c.enable_thin_lto);a.ok(!c.enable_pgo_generate && !c.enable_pgo_use && !c.v8_enable_temporal_support);console.log(process.version,process.arch,process.versions.v8)"
+          }
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
+          Write-Host "Runner $env:ImageOS $env:ImageVersion"
+      - name: Compare one binary at a time
+        shell: pwsh
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node survey-native\focused-json.cjs run pair\stock\node.exe pair\candidate\node.exe $env:VARIANT results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focused-${{ inputs.arch }}-${{ inputs.variant }}
+          path: results.json
+          if-no-files-found: error
+          retention-days: 30
