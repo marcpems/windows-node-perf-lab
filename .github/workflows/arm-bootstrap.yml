@@ -1,0 +1,63 @@
+name: Windows Arm bootstrap isolation
+on:
+  push:
+    branches: [snapshot-arm-release-lab-v1]
+    paths: ['.github/workflows/arm-bootstrap.yml', 'bootstrap-lab/**']
+permissions:
+  contents: read
+env:
+  NODE_COMMIT: e9c277643b0249c50f6e6de5413be8a88ea11b6a
+jobs:
+  profile:
+    runs-on: windows-2025
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: .\bootstrap-lab\prepare.ps1 x64
+      - name: Build instrumented x64 at the release tag
+        shell: cmd
+        working-directory: ${{ env.NODE_SRC }}
+        run: call vcbuild.bat x64 thin-lto no-cctest pgo-generate v8temporal
+      - name: Train using the tagged upstream workloads
+        working-directory: ${{ env.NODE_SRC }}
+        run: python tools\pgo\pgo.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x64-training-profile
+          path: ${{ env.NODE_SRC }}/node.profdata
+          if-no-files-found: error
+  arm:
+    needs: profile
+    runs-on: windows-11-arm
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, snapshot]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: .\bootstrap-lab\prepare.ps1 arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: x64-training-profile
+          path: ${{ env.NODE_SRC }}
+      - name: Build with identical profile, no embedded builtin code cache
+        working-directory: ${{ env.NODE_SRC }}
+        shell: cmd
+        env:
+          config_flags: ${{ matrix.variant == 'baseline' && '--without-node-snapshot --without-node-code-cache' || '--without-node-code-cache' }}
+        run: call vcbuild.bat arm64 thin-lto no-cctest pgo-use v8temporal
+      - name: Validate executable and record identity
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: .\bootstrap-lab\attest.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-v26.13.1-arm64-${{ matrix.variant }}-pgo
+          path: deliver/
+          if-no-files-found: error
+          retention-days: 30
