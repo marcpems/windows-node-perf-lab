@@ -1,0 +1,36 @@
+name: Windows Rollup platform-selection comparison
+on:
+  push:
+    branches: [main]
+    paths: ['rollup-probe/**', '.github/workflows/rollup-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ab:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: windows-11-arm, arch: arm64 }
+          - { host: windows-2025, arch: x64 }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, sparse-checkout: rollup-probe }
+      - uses: actions/setup-node@v4
+        with: { node-version: '26.13.1', architecture: '${{ matrix.arch }}' }
+      - working-directory: rollup-probe
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node -e "require('node:assert/strict').equal(process.arch,'${{ matrix.arch }}')"
+          npm.cmd install --ignore-scripts --include=optional --no-audit --no-fund --registry=https://registry.npmjs.org
+          node run.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rollup-${{ matrix.arch }}
+          path: |
+            rollup-probe/result.json
+            rollup-probe/package-lock.json
