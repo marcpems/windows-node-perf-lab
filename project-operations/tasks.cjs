@@ -8,6 +8,23 @@ const words = many(120, i => `entry-${i}`).join(' ');
 const src = many(150, i => `export const item${i}: number = ${i};`).join('\n');
 
 async function work(id) {
+  if(fs.existsSync('source-operation.json')){
+    const meta=JSON.parse(fs.readFileSync('source-operation.json'));let passed=0;
+    if(meta.runner==='node'){
+      const cp=require('node:child_process').spawnSync(process.execPath,['--import','tsx','--test','--test-reporter=tap',meta.test],{encoding:'utf8',timeout:30000,maxBuffer:1500000});
+      if(cp.status!==0)throw Error(String(cp.stdout+cp.stderr).slice(-1800));
+      passed=Number(/^# pass (\d+)/m.exec(cp.stdout)?.[1]);
+    }else{
+      const {startVitest}=await import('vitest/node');
+      const ctx=await startVitest('test',[meta.test],{watch:false,run:true,globals:true,include:[meta.test],config:false,passWithNoTests:false,reporters:['dot'],pool:'threads',poolOptions:{threads:{singleThread:true}},maxWorkers:1,minWorkers:1,environment:'node',cache:false});
+      try{
+        const files=ctx?.state.getFiles()||[];
+        const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass')passed++;for(const x of t.tasks||[])inspect(x);};
+        files.forEach(inspect);
+      }finally{await ctx?.close();}
+    }
+    a.ok(passed>0,'no upstream assertions passed');globalThis.passedCases=passed;return;
+  }
   switch (id) {
     case 'react': {
       const R = require('react'), D = require('react-dom/server');
@@ -159,6 +176,6 @@ async function run(){
     for(const n of profile.samples||[]){const f=nodes.get(n);let u=f.url.replaceAll('\\','/');u=u.includes('/node_modules/')?'pkg:'+u.split('/node_modules/').pop():u.startsWith('node:')?u:u?'driver/other':'runtime';const key=`${u}:${f.functionName||'(anonymous)'}`;totals[key]=(totals[key]||0)+1;}
     top=Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,20);
   }
-  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,...(mode==='reach'?{counts}:{}),...(top?{top}:{})}));
+  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,passedCases:globalThis.passedCases,...(mode==='reach'?{counts}:{}),...(top?{top}:{})}));
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1;});

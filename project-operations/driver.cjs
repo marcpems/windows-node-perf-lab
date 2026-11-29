@@ -1,5 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
 const root=__dirname, arch=process.argv[2], ids=process.argv.slice(3), pkgs=require('./packages.json');
+const sources=fs.existsSync(path.join(root,'sources.json'))?require('./sources.json'):{};
 const basedir=path.join(process.env.RUNNER_TEMP,'work-samples');
 fs.mkdirSync(basedir,{recursive:true});
 const safeEnv=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|SYSTEMDRIVE|HOMEDRIVE|HOMEPATH|TEMP|TMP|COMSPEC|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|PROGRAMFILES(?:\(X86\))?|WINDIR)$/i.test(k)));
@@ -23,14 +24,26 @@ for (const id of ids){
  const dir=path.join(basedir,id);
  try{
   fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({name:'operation-sample',version:'1.0.0',private:true}));
-  const pkg=pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
+  const source=sources[id];
+  if(source){
+   if(!/^[\w.-]+\/[\w.-]+$/.test(source.repo)||!/^[0-9a-f]{40}$/.test(source.sha)||source.files.length>20)throw Error('source bounds');
+   for(const f of source.files){
+    if(!/^[@\w./-]+$/.test(f)||f.includes('..')||f.startsWith('/'))throw Error('file scope');
+    const dst=path.join(dir,f);fs.mkdirSync(path.dirname(dst),{recursive:true});
+    cmd('curl.exe',['-fsSL','--max-time','20','--max-filesize','100000','--retry','1','-o',dst,`https://raw.githubusercontent.com/${source.repo}/${source.sha}/${f}`],dir,46000);
+   }
+   fs.writeFileSync(path.join(dir,'source-operation.json'),JSON.stringify(source));row.source=source;
+  }
+  const pkg=source?[...(source.runner==='node'?['tsx@4.20.6']:['vitest@3.2.4']),...source.packages]:pkgs[id]; if(!pkg||!pkg.every(x=>/^[@\w/.-]+@[\w.-]+$/.test(x)))throw Error('invalid package list');
   row.packageSpecs=pkg;
   row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd','install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],dir,150000);
   row.lockSha=sha(path.join(dir,'package-lock.json'));
   row.resolved=Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir,'package-lock.json'))).packages).filter(([k])=>k).map(([k,v])=>[k,[v.version,v.integrity]]));
   fs.copyFileSync(path.join(root,'tasks.cjs'),path.join(dir,'tasks.cjs'));
-  fs.writeFileSync(path.join(dir,'index.js'),Array.from({length:80},(_,i)=>`import {v as v${i}} from "./part${i}.js";`).join('\n')+'\nconsole.log("result-token",'+Array.from({length:80},(_,i)=>`v${i}`).join('+')+');');
-  for(let i=0;i<80;i++)fs.writeFileSync(path.join(dir,`part${i}.js`),`export const v=${i};`);
+  if(id==='webpack'||id==='vite'){
+   fs.writeFileSync(path.join(dir,'index.js'),Array.from({length:80},(_,i)=>`import {v as v${i}} from "./part${i}.js";`).join('\n')+'\nconsole.log("result-token",'+Array.from({length:80},(_,i)=>`v${i}`).join('+')+');');
+   for(let i=0;i<80;i++)fs.writeFileSync(path.join(dir,`part${i}.js`),`export const v=${i};`);
+  }
   const run=(v,mode,round)=>{
    fs.copyFileSync(path.resolve('bins',v+'.exe'),exe);const m=path.join(dir,'metrics.json');fs.rmSync(m,{force:true});
    const wall=cmd(exe,['tasks.cjs',id,mode],dir,45000);const metrics=JSON.parse(fs.readFileSync(m));
