@@ -11,11 +11,9 @@ git -C $src apply --check "$PSScriptRoot\..\cross-bootstrap.patch"
 git -C $src apply "$PSScriptRoot\..\cross-bootstrap.patch"
 $tree = $(git -C $src -c core.autocrlf=false diff | Measure-Object -Line).Lines
 if (!$tree) { throw 'Empty prototype diff' }
-$runner = Join-Path (Split-Path -Qualifier $env:GITHUB_WORKSPACE) '\snap-consume.exe'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$runner" "$PSScriptRoot\consume.cs"
+$cc = Join-Path $src 'node_snapshot.cc'
 $flags = '--without-node-code-cache'
-if ($env:VARIANT -eq 'snapshot') { $flags += " --node-snapshot-runner=$runner" }
+if ($env:VARIANT -eq 'snapshot') { $flags += " --node-snapshot-source=$cc" }
 "config_flags=$flags" >> $env:GITHUB_ENV
 "release_urlbase=https://nodejs.org/download/release/" >> $env:GITHUB_ENV
-"SNAPSHOT_RETURN=$env:GITHUB_WORKSPACE\returned" >> $env:GITHUB_ENV
 Get-PSDrive -PSProvider FileSystem | Select-Object Name,Free

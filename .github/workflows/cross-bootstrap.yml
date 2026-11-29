@@ -8,7 +8,7 @@ permissions:
   actions: read
 env:
   NODE_COMMIT: e9c277643b0249c50f6e6de5413be8a88ea11b6a
-  PROFILE_RUN: '46299668783'
+  PROFILE_RUN: '46300962014'
 jobs:
   build:
     name: cross-${{ matrix.variant }}
@@ -67,6 +67,12 @@ jobs:
         with:
           name: target-source
           path: returned
+      - name: Check both sides of the target-only generator round trip
+        if: matrix.variant == 'snapshot'
+        run: |
+          $ids = @(Get-Content returned\sha256.txt)
+          if ($ids.Count -ne 2 -or $ids[0] -ne (Get-FileHash "$env:NODE_SRC\out\Release\node_mksnapshot.exe").Hash -or $ids[1] -ne (Get-FileHash returned\node_snapshot.cc).Hash) { throw 'Snapshot relay digest mismatch' }
+          Copy-Item returned\node_snapshot.cc "$env:NODE_SRC\node_snapshot.cc"
       - name: Link release binary on the x64 host
         working-directory: ${{ env.NODE_SRC }}
         shell: cmd
