@@ -66,10 +66,27 @@ for (const id of ids){
   }
   if(source){
    if(!/^[\w.-]+\/[\w.-]+$/.test(source.repo)||!/^[0-9a-f]{40}$/.test(source.sha)||source.files.length>20)throw Error('source bounds');
+   const gitSource=['unit-vscode','webui-minifier'].includes(id);
+   let gitdir;
+   if(gitSource){
+    gitdir=path.join(dir,'source-objects');fs.mkdirSync(gitdir);
+    cmd('git',['init','-q'],gitdir,10000);
+    cmd('git',['remote','add','origin',`https://github.com/${source.repo}.git`],gitdir,10000);
+    cmd('git',['config','remote.origin.promisor','true'],gitdir,10000);
+    cmd('git',['config','remote.origin.partialclonefilter','tree:0'],gitdir,10000);
+    cmd('git',['-c','credential.helper=','fetch','--quiet','--depth=1','--no-tags','--filter=tree:0','origin',source.sha],gitdir,90000,{...safeEnv,GIT_TERMINAL_PROMPT:'0'});
+    row.gitBlobs={};
+   }
    for(const f of source.files){
     if(!/^[@\w./-]+$/.test(f)||f.includes('..')||f.startsWith('/'))throw Error('file scope');
     const dst=path.join(dir,f);fs.mkdirSync(path.dirname(dst),{recursive:true});
-    cmd('curl.exe',['-fsSL','--max-time','20','--max-filesize','100000','--retry','1','-o',dst,`https://raw.githubusercontent.com/${source.repo}/${source.sha}/${f}`],dir,46000);
+    if(gitSource){
+     const read=(...args)=>{const p=spawnSync('git',['-c','credential.helper=','--no-pager',...args],{cwd:gitdir,timeout:60000,maxBuffer:120000,env:{...safeEnv,GIT_TERMINAL_PROMPT:'0'}});if(p.status!==0)throw Error('bounded public Git object fetch failed: '+String(p.stderr||p.error).slice(-200));return p.stdout;};
+     if(read('rev-parse','FETCH_HEAD').toString().trim()!==source.sha)throw Error('commit mismatch');
+     const oid=read('rev-parse',`${source.sha}:${f}`).toString().trim();if(!/^[0-9a-f]{40}$/.test(oid))throw Error('invalid blob');
+     const bytes=read('cat-file','blob',oid);if(bytes.length>100000||crypto.createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')!==oid)throw Error('blob verification failed');
+     row.gitBlobs[f]=oid;fs.writeFileSync(dst,bytes);
+    }else cmd('curl.exe',['-fsSL','--max-time','20','--max-filesize','100000','--retry','1','-o',dst,`https://raw.githubusercontent.com/${source.repo}/${source.sha}/${f}`],dir,46000);
    }
    fs.writeFileSync(path.join(dir,'source-operation.cjs'),'module.exports='+JSON.stringify(source));row.source=source;
    if(source.jestSpies)fs.writeFileSync(path.join(dir,'test-spies.mjs'),`import {vi} from 'vitest';globalThis.jest=vi;`);

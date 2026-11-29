@@ -27,6 +27,7 @@
       "validatorCommit": "6f36b896e2f1a8e2d2a41d9e4616fc48a316c641",
       "validatorJob": 141328709403,
       "name": "x64-counts",
+      "sourceAcquisitionRevision": "bounded-public-git-objects-v1",
       "sha256": "0e9d79645eefa36430dd5ae50bce77eb11c3f0057f4d1c24ff9f580af7c8465c",
       "artifactID": 15311262802,
       "zipDigest": "sha256:b11468da413c328c5a7bfa65f1892627eb6e135594551fda10314cd6e8f5f3ce",
