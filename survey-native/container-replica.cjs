@@ -65,22 +65,39 @@ function driver(stock,split,out) {
     cases.push({op,container,shape,construction:'common-bytes',pair:'AA'});
   }
   const rows=[];
+  let linked=-1;
+  const delayWord=new Int32Array(new SharedArrayBuffer(4));
   for(let round=0;round<8;round++){
     for(let i=0;i<cases.length;i++){
       const idx=(round*7+(round%2?cases.length-1-i:i))%cases.length;
       const c=cases[idx],order=(round+idx)%2?[1,0]:[0,1],r={round,...c,order};
       for(const k of order){
-        fs.rmSync(active,{force:true,recursive:true,maxRetries:12,retryDelay:50});
-        fs.linkSync(bins[c.pair==='AA'?0:k],active);
+        const next=c.pair==='AA'?0:k;
+        if(linked!==next){
+          // A completed Windows process can leave its executable briefly locked by a scanner.
+          for(let attempt=0;;attempt++){
+            try{
+              if(fs.existsSync(active)) fs.unlinkSync(active);
+              fs.linkSync(bins[next],active);
+              break;
+            }catch(e){
+              if(!['EBUSY','EACCES','EPERM','EEXIST'].includes(e.code)||attempt>=240) throw e;
+              Atomics.wait(delayWord,0,0,250);
+            }
+          }
+          linked=next;
+        }
         r[k?'candidate':'stock']=JSON.parse(cp.execFileSync(active,[__filename,'sample',
           c.op,c.container,c.shape,c.construction,dir,500,1100],{encoding:'utf8'}));
       }
       rows.push(r);
     }
+    fs.writeFileSync(out+'.partial',JSON.stringify({rounds:round+1,rows}));
     console.log(`round ${round+1}/8`);
   }
   fs.writeFileSync(out,JSON.stringify({host:os.cpus()[0].model,logical:os.cpus().length,os:os.release(),
     hashes:bins.map(bin=>hash(fs.readFileSync(bin))),files,warmMs:500,sampleMs:1100,rows}),{flag:'wx'});
+  fs.unlinkSync(out+'.partial');
 }
 const [cmd,...args]=process.argv.slice(2);
 if(cmd==='run') driver(...args);
