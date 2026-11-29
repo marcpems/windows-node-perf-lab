@@ -1,0 +1,45 @@
+name: Attribute synthetic Windows JSON shape routes (no timing)
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Validated diagnostic build run in this repository
+        type: string
+        required: true
+      arch:
+        type: choice
+        required: true
+        options: [x64, arm64]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  routes:
+    runs-on: ${{ inputs.arch == 'arm64' && 'windows-11-arm' || 'windows-2025' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: ${{ inputs.arch }}-counts
+          path: diagnostic
+      - name: Record synthetic route counts
+        shell: pwsh
+        env:
+          ARCH: ${{ inputs.arch }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne $env:ARCH) {throw 'wrong host'}
+          .\diagnostic\node.exe -e "require('node:assert/strict').equal(process.arch,process.env.ARCH)"
+          Get-FileHash .\diagnostic\node.exe | Format-List
+          node survey-native\shape-counts.cjs run diagnostic\node.exe counts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shape-counts-${{ inputs.arch }}
+          path: counts.json
+          if-no-files-found: error
+          retention-days: 30
