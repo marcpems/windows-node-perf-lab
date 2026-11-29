@@ -98,19 +98,23 @@ for (const id of ids){
   const installBudget=build&&arch==='arm64'&&(['build-uptime-kuma','build-fluent-reader','build-fluent-processes'].includes(id)||(id==='build-caprine'&&bins.counts))?600000:build?240000:150000;
   row.installMs=cmd(process.env.ComSpec,['/d','/c','npm.cmd',build?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--save-exact',...pkg],installDir,installBudget);
   row.lockSha=sha(path.join(installDir,'package-lock.json'));
-  if(!build&&!lockfiles[row.lockSha])lockfiles[row.lockSha]=require('node:zlib').gzipSync(fs.readFileSync(path.join(installDir,'package-lock.json'))).toString('base64');
+  if(!lockfiles[row.lockSha])lockfiles[row.lockSha]=require('node:zlib').gzipSync(fs.readFileSync(path.join(installDir,'package-lock.json'))).toString('base64');
   if(!build)row.resolved=Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir,'package-lock.json'))).packages).filter(([k])=>k).map(([k,v])=>[k,[v.version,v.integrity]]));
   fs.copyFileSync(path.join(root,'tasks.cjs'),path.join(dir,'tasks.cjs'));
   if(id==='webpack'||id==='vite'){
    fs.writeFileSync(path.join(dir,'index.js'),Array.from({length:80},(_,i)=>`import {v as v${i}} from "./part${i}.js";`).join('\n')+'\nconsole.log("result-token",'+Array.from({length:80},(_,i)=>`v${i}`).join('+')+');');
    for(let i=0;i<80;i++)fs.writeFileSync(path.join(dir,`part${i}.js`),`export const v=${i};`);
   }
-  const run=(v,mode,round)=>{
+  const run=(v,mode,round,env=safeEnv)=>{
    fs.copyFileSync(bins[v],exe);const m=path.join(dir,'metrics.json');fs.rmSync(m,{force:true});
-   const wall=cmd(exe,['tasks.cjs',id,mode],dir,build?120000:45000);const metrics=JSON.parse(fs.readFileSync(m));
+   const wall=cmd(exe,['tasks.cjs',id,mode],dir,build?160000:60000,env);const metrics=JSON.parse(fs.readFileSync(m));
    if(metrics.arch!==arch)throw Error('non-native runtime');
    return {v,round,wall,...metrics};
   };
+  if(['snapshot-proxy','snapshot-exact','rollup-cohort'].includes(process.env.STUDY)){
+   phase='cohort experiment';require('./study.cjs')({arch,bins,build,dir,exe,hashes,id,installDir,row,run,safeEnv,sha});
+   row.status='ok';continue;
+  }
   if(process.env.OPS_ROLLUP_PAIR==='1'){
    phase='Rollup paired verification';const a=require('node:assert/strict');a.equal(id,'unit-open-webui');
    const mod=path.join(dir,'node_modules','rollup','dist','native.js'),stock=fs.readFileSync(mod,'utf8');

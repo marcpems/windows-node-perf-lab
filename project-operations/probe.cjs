@@ -1,0 +1,29 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const {threadId} = require('node:worker_threads');
+const record = (kind, fields) => fs.appendFileSync(
+  path.join(process.env.PROBE_DIR,`${process.pid}-${threadId}.jsonl`),
+  JSON.stringify({kind,pid:process.pid,ppid:process.ppid,threadId,...fields})+'\n'
+);
+record('runtime',{exe:process.execPath,arch:process.arch,options:process.env.NODE_OPTIONS,
+  argv:process.execArgv,version:process.version,snapshot:process.config.variables.node_use_node_snapshot,
+  codeCache:process.config.variables.node_use_node_code_cache});
+if(process.env.PROBE_ROLLUP==='1'){
+  const cp=require('node:child_process'),Module=require('node:module');
+  const load=Module._load, sync=cp.spawnSync;
+  Module._load=function(spec,parent,...rest){
+    const value=Reflect.apply(load,this,[spec,parent,...rest]);
+    if(/(?:^|[/\\])native(?:\.js)?$/.test(spec)||spec.startsWith('@rollup/rollup-')){
+      const target=Module._resolveFilename(spec,parent);
+      if(/[/\\]rollup[/\\]dist[/\\]native\.js$/.test(target)||spec.startsWith('@rollup/rollup-'))
+        record('require',{target,from:parent?.filename});
+    }
+    return value;
+  };
+  cp.spawnSync=function(exe,args,...rest){
+    if(Array.isArray(args)&&args.some(arg=>typeof arg==='string'&&arg.includes('process.report.getReport')))
+      record('report-spawn',{exe,args,stack:new Error().stack});
+    return Reflect.apply(sync,this,arguments);
+  };
+  Module.syncBuiltinESMExports();
+}
