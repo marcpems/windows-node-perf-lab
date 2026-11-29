@@ -1,0 +1,94 @@
+name: Native Windows JSON build controls
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025, variant: parser }
+          - { arch: arm64, os: windows-11-arm, variant: stock }
+          - { arch: arm64, os: windows-11-arm, variant: split }
+          - { arch: arm64, os: windows-11-arm, variant: parser }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    env:
+      ARCH: ${{ matrix.arch }}
+      VARIANT: ${{ matrix.variant }}
+      BASE: 59888c0f8596ee0418b1080481a46566eb585a37
+      SPLIT: b6255e84cec2dcb53709b68df46c789074b21054
+      ORIGINAL: 26ae61067b7eac9a81ed827db08c16f90266cde1
+      config_flags: --v8-disable-temporal-support
+    steps:
+      - name: Fetch and verify exact public inputs
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ref = if ($env:VARIANT -eq 'split') {$env:SPLIT} else {$env:BASE}
+          git init -q D:\nv26
+          Set-Location D:\nv26
+          git config core.autocrlf false
+          git fetch -q --no-tags --depth=1 https://github.com/marcpems/node.git $ref
+          git checkout -q --detach FETCH_HEAD
+          if ((git rev-parse HEAD) -ne $ref) {throw 'source mismatch'}
+          if ($env:VARIANT -eq 'parser') {
+            git fetch -q --no-tags --depth=1 https://github.com/marcpems/node.git $env:ORIGINAL
+            git restore --source=FETCH_HEAD --staged --worktree -- deps/v8/src/json/json-parser.cc
+            if ((git diff --cached --name-only) -ne 'deps/v8/src/json/json-parser.cc') {throw 'unexpected parser patch'}
+            if ((git rev-parse ':deps/v8/src/json/json-parser.cc') -ne 'ea13f3d309fa277eba5efc9103f50bce69475875') {throw 'wrong parser'}
+          }
+          Write-Host "Resolved source tree: $(git write-tree)"
+          git diff --cached --stat
+      - name: Verify native host and Visual Studio components
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          if ($os -ne $env:ARCH) {throw "OS=$os, expected $env:ARCH"}
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
+          Write-Host "Runner $env:ImageOS $env:ImageVersion; OS $([Environment]::OSVersion.Version); host $os"
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          if (!(Test-Path "$installer\vswhere.exe")) {$installer = "$env:ProgramFiles\Microsoft Visual Studio\Installer"}
+          $where = "$installer\vswhere.exe"
+          $vs = & $where -latest -products '*' -prerelease -property installationPath
+          if (!$vs) {throw 'Visual Studio not found'}
+          $comp = if ($env:ARCH -eq 'arm64') {'ARM64'} else {'x86.x64'}
+          $requires = @("Microsoft.VisualStudio.Component.VC.Tools.$comp",'Microsoft.VisualStudio.Component.VC.Llvm.Clang','Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset')
+          $toolVS = & $where -latest -products '*' -prerelease -requires $requires -property installationPath
+          if (!$toolVS) {
+            $argsVS = @('modify','--installPath',"`"$vs`"",'--quiet','--norestart','--nocache')
+            foreach ($c in $requires) {$argsVS += @('--add',$c)}
+            $p = Start-Process "$installer\setup.exe" -ArgumentList $argsVS -Wait -PassThru
+            if ($p.ExitCode -notin 0,3010) {throw "VS install: $($p.ExitCode)"}
+            $toolVS = & $where -latest -products '*' -prerelease -requires $requires -property installationPath
+          }
+          if (!$toolVS) {throw 'VS components missing after provisioning'}
+          $clang = "$toolVS\VC\Tools\Llvm\x64\bin\clang.exe"
+          if (!(Test-Path $clang) -and $env:ARCH -eq 'arm64' -and (Test-Path "$toolVS\VC\Tools\Llvm\ARM64\bin\clang.exe")) {
+            # vcbuild probes the x64 location even on a native Arm host.
+            New-Item -ItemType Junction -Path "$toolVS\VC\Tools\Llvm\x64" -Target "$toolVS\VC\Tools\Llvm\ARM64"
+          }
+          & $clang --version
+      - name: Build native Release
+        working-directory: D:\nv26
+        shell: cmd
+        run: call vcbuild.bat %ARCH% thin-lto no-cctest openssl-no-asm
+      - name: Attest output
+        working-directory: D:\nv26
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\Release\node.exe -e "require('node:assert/strict').equal(process.arch, process.env.ARCH); console.log(process.version, process.arch, process.versions.v8);console.log(Object.fromEntries(Object.entries(process.config.variables).filter(([k])=>/lto|pgo|temporal|asm|arch/.test(k))))"
+          $pe = [IO.BinaryReader]::new([IO.File]::OpenRead('D:\nv26\Release\node.exe'))
+          try {$pe.BaseStream.Position=60; $offset=$pe.ReadInt32();$pe.BaseStream.Position=$offset+4; $machine=$pe.ReadUInt16()} finally {$pe.Dispose()}
+          if ($machine -ne $(if ($env:ARCH -eq 'arm64') {0xaa64} else {0x8664})) {throw "PE machine $machine"}
+          Get-FileHash .\Release\node.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}-${{ matrix.variant }}
+          path: D:\nv26\Release\node.exe
+          if-no-files-found: error
+          retention-days: 30
