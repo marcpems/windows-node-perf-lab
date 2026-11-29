@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),cp=require('node:child_process');
 module.exports=({arch,bins,build,dir,exe,hashes,id,installDir,row,run,safeEnv,sha})=>{
  const mode=row.study=process.env.STUDY,proxy=mode==='snapshot-proxy',rollup=mode==='rollup-cohort';
- if(rollup)throw Error('Rollup candidate not configured yet');
+ if(rollup)return require('./rollup-study.cjs')({arch,bins,dir,exe,id,installDir,row,run,safeEnv,sha});
  const arms=proxy?{off:'stock',on:'stock'}:{baseline:'baseline',candidate:'candidate'};
  const probe=path.join(__dirname,'probe.cjs'), cache={};
  row.gates={};row.diagnostics={};row.startup=[];

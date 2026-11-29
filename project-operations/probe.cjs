@@ -10,6 +10,17 @@ record('runtime',{exe:process.execPath,arch:process.arch,options:process.env.NOD
   codeCache:process.config.variables.node_use_node_code_cache});
 if(process.env.PROBE_ROLLUP==='1'){
   const cp=require('node:child_process'),Module=require('node:module');
+  const compile=Module.prototype._compile,dlopen=process.dlopen;
+  Module.prototype._compile=function(code,filename,...rest){
+    if(typeof code==='string'&&code.includes('win32-x64-gnu')&&code.includes('win32-x64-msvc')&&code.includes('getReport'))
+      record('loader-source',{target:filename});
+    return Reflect.apply(compile,this,arguments);
+  };
+  process.dlopen=function(module,filename,...rest){
+    const result=Reflect.apply(dlopen,this,arguments);
+    if(/rollup/i.test(filename))record('binding',{target:filename});
+    return result;
+  };
   const load=Module._load, sync=cp.spawnSync;
   Module._load=function(spec,parent,...rest){
     const value=Reflect.apply(load,this,[spec,parent,...rest]);

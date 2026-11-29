@@ -23,7 +23,7 @@ async function work(id) {
     for(const dir of b.clean)fs.rmSync(file.join('checkout',dir),{force:true,recursive:true});
     const p=require('node:child_process').spawnSync(process.execPath,b.argv,{cwd:file.resolve('checkout'),timeout:110000,encoding:'utf8',env:{...process.env,PATH:file.dirname(process.execPath)+';'+process.env.PATH,NODE_ENV:'production'},maxBuffer:4000000});
     if(p.status!==0)throw Error(String(p.stderr||p.stdout||p.error).slice(-1800));
-    for(const out of b.outputs){const stat=fs.statSync(file.join('checkout',out));a.ok(stat.isFile()&&stat.size>100,'expected build output missing');}return;
+    for(const out of b.outputs){const stat=fs.statSync(file.join('checkout',out));a.ok(stat.isFile()&&stat.size>100,'expected build output missing');if(process.argv[3]==='verify')(globalThis.checkedOutputs??=[]).push({out,size:stat.size});}return;
   }
   if(fs.existsSync('source-operation.cjs')&&require('./source-operation.cjs').runner!=='api'){
     const meta=require('./source-operation.cjs');let passed=0,testBodyMs=0;
@@ -37,7 +37,7 @@ async function work(id) {
       const ctx=await startVitest('test',[meta.test],{watch:false,run:true,globals:true,include:[meta.test],config:false,passWithNoTests:false,reporters:['dot'],pool:'threads',poolOptions:{threads:{singleThread:true}},maxWorkers:1,minWorkers:1,environment:meta.environment||'node',setupFiles:meta.jestSpies?['./test-spies.mjs']:[],cache:false});
       try{
         const files=ctx?.state.getFiles()||[];
-        const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass'){passed++;testBodyMs+=t.result.duration||0;if(process.argv[3]==='rollup-verify')(globalThis.caseNames??=[]).push(t.name);}for(const x of t.tasks||[])inspect(x);};
+        const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass'){passed++;testBodyMs+=t.result.duration||0;if(['verify','rollup-verify'].includes(process.argv[3]))(globalThis.caseNames??=[]).push(t.name);}for(const x of t.tasks||[])inspect(x);};
         files.forEach(inspect);
       }finally{await ctx?.close();}
     }
@@ -280,6 +280,6 @@ async function run(){
     for(const n of profile.samples||[]){const f=nodes.get(n);let u=f.url.replaceAll('\\','/');u=u.includes('/node_modules/')?'pkg:'+u.split('/node_modules/').pop():u.startsWith('node:')?u:u?'driver/other':'runtime';const key=`${u}:${f.functionName||'(anonymous)'}`;totals[key]=(totals[key]||0)+1;}
     profileSamples=profile.samples?.length||0;top=Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,20);
   }
-  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,passedCases:globalThis.passedCases,testBodyMs:globalThis.testBodyMs,...(mode==='reach'?{counts}:{}),...(top?{top,profileSamples}:{})}));
+  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,passedCases:globalThis.passedCases,caseNames:globalThis.caseNames,checkedOutputs:globalThis.checkedOutputs,testBodyMs:globalThis.testBodyMs,...(mode==='reach'?{counts}:{}),...(top?{top,profileSamples}:{})}));
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1;});
