@@ -15,7 +15,7 @@ async function work(id) {
     if(p.status!==0)throw Error(String(p.stderr||p.stdout||p.error).slice(-1800));
     for(const out of b.outputs){const stat=fs.statSync(file.join('checkout',out));a.ok(stat.isFile()&&stat.size>100,'expected build output missing');}return;
   }
-  if(fs.existsSync('source-operation.json')){
+  if(fs.existsSync('source-operation.json')&&JSON.parse(fs.readFileSync('source-operation.json')).runner!=='api'){
     const meta=JSON.parse(fs.readFileSync('source-operation.json'));let passed=0;
     if(meta.runner==='node'){
       const cp=require('node:child_process').spawnSync(process.execPath,['--import','tsx','--test','--test-reporter=tap',meta.test],{encoding:'utf8',timeout:30000,maxBuffer:1500000});
@@ -23,7 +23,7 @@ async function work(id) {
       passed=Number(/^# pass (\d+)/m.exec(cp.stdout)?.[1]);
     }else{
       const {startVitest}=await import('vitest/node');
-      const ctx=await startVitest('test',[meta.test],{watch:false,run:true,globals:true,include:[meta.test],config:false,passWithNoTests:false,reporters:['dot'],pool:'threads',poolOptions:{threads:{singleThread:true}},maxWorkers:1,minWorkers:1,environment:'node',cache:false});
+      const ctx=await startVitest('test',[meta.test],{watch:false,run:true,globals:true,include:[meta.test],config:false,passWithNoTests:false,reporters:['dot'],pool:'threads',poolOptions:{threads:{singleThread:true}},maxWorkers:1,minWorkers:1,environment:meta.environment||'node',setupFiles:meta.jestSpies?['./test-spies.mjs']:[],cache:false});
       try{
         const files=ctx?.state.getFiles()||[];
         const inspect=t=>{if(t.result?.state==='fail')throw Error(t.result.errors?.[0]?.message||'upstream assertion failed');if(t.type==='test'&&t.result?.state==='pass')passed++;for(const x of t.tasks||[])inspect(x);};
@@ -190,6 +190,24 @@ async function work(id) {
       const d=require('@parcel/diagnostic');const text='{\n "build": {"target": "web"}\n}';
       for(let i=0;i<700;i++){const hl=d.generateJSONCodeHighlights(text,[{key:'/build/target',type:'value',message:'expected platform'}]);a.equal(hl[0].start.line,2);a.equal(hl[0].message,'expected platform');}break;
     }
+    case 'feature-locale':{
+      const c=require('./server/utils/userLocale.js').UserMetaCache;for(let i=0;i<200;i++){c.set(i,{timezone:i%2?'Asia/Tokyo':'UTC',lang:'en'});a.equal(c.get(i).timezone,i%2?'Asia/Tokyo':'UTC');}break;
+    }
+    case 'feature-lx-lyrics':{
+      require('tsx/cjs');const {decodeName}=require('./src/common/utils/lyricUtils/util.ts');for(let i=0;i<1000;i++)a.equal(decodeName(`song ${i} &amp; artist &quot;A&quot;`),`song ${i} & artist "A"`);break;
+    }
+    case 'feature-pear-lyrics':{
+      require('tsx/cjs');const {LRC}=require('./src/plugins/synced-lyrics/parsers/lrc.ts');const lyric=many(120,i=>`[${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}.00]line ${i}`).join('\n');const parsed=LRC.parse(lyric);a.ok(parsed.lines.some(x=>x.text==='line 119'&&x.timeInMs===119000));break;
+    }
+    case 'feature-twinkle-volume':{
+      const {scaleVolume,unscaleVolume}=require('./src/volume-utils.js');for(let i=0;i<=100;i++){const raw=scaleVolume(i,[50,200]);a.equal(raw,2*i);a.ok(Math.abs(unscaleVolume(raw,[50,200])-i)<1e-8);}break;
+    }
+    case 'feature-blockbench':{
+      require('tsx/cjs');const {BBYaml}=require('./js/util/yaml.ts');const obj=BBYaml.parse(many(240,i=>`item${i}: ${i}`).join('\n'));a.equal(obj.item239,239);break;
+    }
+    case 'pm2':{
+      process.env.PM2_HOME=file.resolve('pm2-state');const c=require('pm2/lib/Common');const doc='apps:\n'+many(40,i=>`  - name: service-${i}\n    script: worker-${i}.js`).join('\n');for(let i=0;i<25;i++)a.equal(c.parseConfig(doc,'ecosystem.yaml').apps[39].name,'service-39');break;
+    }
     case 'nodecore':{
       const f='release-api.test.cjs';fs.writeFileSync(f,`const t=require('node:test'),a=require('node:assert/strict');const{URLPattern}=globalThis;t('URL routing',()=>{let p=new URLPattern({pathname:'/book/:id'});a.equal(p.exec('http://localhost/book/42').pathname.groups.id,'42')});t('gzip roundtrip',()=>{const z=require('node:zlib');a.equal(z.gunzipSync(z.gzipSync('abc')).toString(),'abc')});`);
       const p=require('node:child_process').spawnSync(process.execPath,['--test','--test-reporter=tap',f],{encoding:'utf8'});a.equal(p.status,0);a.match(p.stdout,/# pass 2/);break;
@@ -207,13 +225,13 @@ async function run(){
   }
   if(mode==='profile'){session=new(require('node:inspector').Session)();session.connect();await post('Profiler.enable');await post('Profiler.start');}
   const t=performance.now(),cpu=process.cpuUsage();await work(id);const ms=performance.now()-t,c=process.cpuUsage(cpu);
-  let top;
+  let top,profileSamples;
   if(session){
     const {profile}=await post('Profiler.stop');session.disconnect();
     const nodes=new Map(profile.nodes.map(x=>[x.id,x.callFrame]));const totals={};
     for(const n of profile.samples||[]){const f=nodes.get(n);let u=f.url.replaceAll('\\','/');u=u.includes('/node_modules/')?'pkg:'+u.split('/node_modules/').pop():u.startsWith('node:')?u:u?'driver/other':'runtime';const key=`${u}:${f.functionName||'(anonymous)'}`;totals[key]=(totals[key]||0)+1;}
-    top=Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,20);
+    profileSamples=profile.samples?.length||0;top=Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,20);
   }
-  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,passedCases:globalThis.passedCases,...(mode==='reach'?{counts}:{}),...(top?{top}:{})}));
+  fs.writeFileSync('metrics.json', JSON.stringify({ms,cpuMs:(c.user+c.system)/1000,arch:process.arch,version:process.version,passedCases:globalThis.passedCases,...(mode==='reach'?{counts}:{}),...(top?{top,profileSamples}:{})}));
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1;});

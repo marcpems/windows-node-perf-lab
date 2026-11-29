@@ -1,4 +1,59 @@
 {
+  "feature-blockbench": {
+    "repo": "JannisX11/blockbench",
+    "sha": "0602f263ae3b9b0377b2614e7d86a29dbe0e8ee6",
+    "test": null,
+    "files": [
+      "js/util/yaml.ts"
+    ],
+    "runner": "api",
+    "packages": [],
+    "operation": "Parse 240 modeling configuration values with Blockbench\u2019s YAML reader"
+  },
+  "feature-locale": {
+    "repo": "Mintplex-Labs/anything-llm",
+    "sha": "b01447009150507ae0cfd1304e3492fcaf2a92d8",
+    "test": null,
+    "files": [
+      "server/utils/userLocale.js"
+    ],
+    "runner": "api",
+    "packages": [],
+    "operation": "Validate and cache locale/time zones in the server request metadata cache"
+  },
+  "feature-lx-lyrics": {
+    "repo": "lyswhut/lx-music-desktop",
+    "sha": "84b463818107c13933505d937519f3554225f537",
+    "test": null,
+    "files": [
+      "src/common/utils/lyricUtils/util.ts"
+    ],
+    "runner": "api",
+    "packages": [],
+    "operation": "Decode named entities in music/lyrics display strings"
+  },
+  "feature-pear-lyrics": {
+    "repo": "pear-devs/pear-desktop",
+    "sha": "37c3cb35519074a32822d79bba8ea2897c712afe",
+    "test": null,
+    "files": [
+      "src/plugins/synced-lyrics/parsers/lrc.ts"
+    ],
+    "runner": "api",
+    "packages": [],
+    "operation": "Parse 120 timestamped LRC lyric lines and validate the final timestamp"
+  },
+  "feature-twinkle-volume": {
+    "repo": "xanderfrangos/twinkle-tray",
+    "sha": "4498f927ecc0b67971ea97821b78026544e129a9",
+    "test": null,
+    "files": [
+      "src/volume-utils.js"
+    ],
+    "runner": "api",
+    "packages": [],
+    "operation": "Convert between slider percentages and raw DDC values using the application\u2019s volume mapping"
+  },
   "unit-affine": {
     "repo": "toeverything/AFFiNE",
     "sha": "92fa91066c50a46dda955417de9ab2e27569ed9b",
@@ -28,6 +83,18 @@
     "files": [
       "packages/angular/ssr/test/utils/redirect_spec.ts",
       "packages/angular/ssr/src/utils/redirect.ts"
+    ],
+    "runner": "vitest-globals",
+    "packages": []
+  },
+  "unit-appsmith": {
+    "repo": "appsmithorg/appsmith",
+    "sha": "1102c1735f890c27dcef8fa245492c6847fb310a",
+    "test": "app/client/src/utils/autoHeight/reflow.test.ts",
+    "files": [
+      "app/client/src/utils/autoHeight/reflow.test.ts",
+      "app/client/src/utils/autoHeight/reflow.ts",
+      "app/client/src/utils/autoHeight/helpers.ts"
     ],
     "runner": "vitest-globals",
     "packages": []
@@ -77,6 +144,29 @@
     "runner": "vitest",
     "packages": []
   },
+  "unit-calbooker": {
+    "repo": "calcom/cal.diy",
+    "sha": "ae027bb70e694e2d2c44569f398d6cbcee0389b1",
+    "test": "packages/features/bookings/Booker/utils/areDifferentValidMonths.test.ts",
+    "files": [
+      "packages/features/bookings/Booker/utils/areDifferentValidMonths.test.ts",
+      "packages/features/bookings/Booker/utils/areDifferentValidMonths.ts"
+    ],
+    "runner": "vitest",
+    "packages": []
+  },
+  "unit-cc-haha": {
+    "repo": "NanmiCoder/cc-haha",
+    "sha": "f0f124f457920679a92ef0bcfe00edb99e785318",
+    "test": "desktop/src/lib/trace/formatters.test.ts",
+    "files": [
+      "desktop/src/lib/trace/formatters.test.ts",
+      "desktop/src/lib/trace/formatters.ts",
+      "desktop/src/lib/formatTokenCount.ts"
+    ],
+    "runner": "vitest",
+    "packages": []
+  },
   "unit-chatwoot": {
     "repo": "chatwoot/chatwoot",
     "sha": "06e6bf2bd041ae6e2fa5236b1c87d8ce349c92a0",
@@ -90,8 +180,10 @@
     "runner": "vitest-globals",
     "packages": [
       "markdown-it@14.1.0",
-      "markdown-it-link-attributes@4.0.1"
-    ]
+      "markdown-it-link-attributes@4.0.1",
+      "jsdom@26.1.0"
+    ],
+    "environment": "jsdom"
   },
   "unit-clients": {
     "repo": "bitwarden/clients",
@@ -171,7 +263,10 @@
       "web/utils/clipboard.ts"
     ],
     "runner": "vitest-globals",
-    "packages": []
+    "packages": [
+      "jsdom@26.1.0"
+    ],
+    "environment": "jsdom"
   },
   "unit-directus": {
     "repo": "directus/directus",
@@ -196,7 +291,10 @@
       "src/core/util/env.js"
     ],
     "runner": "vitest-globals",
-    "packages": []
+    "packages": [
+      "jsdom@26.1.0"
+    ],
+    "environment": "jsdom"
   },
   "unit-docusaurus": {
     "repo": "meta/docusaurus",
@@ -244,6 +342,17 @@
       "script/benchmarks/lib/stats.mts"
     ],
     "runner": "node",
+    "packages": []
+  },
+  "unit-excalidraw": {
+    "repo": "excalidraw/excalidraw",
+    "sha": "a0d99e7191a5a0c6c08268c7a3742a36bb5c0fe6",
+    "test": "packages/excalidraw/components/TTDDialog/utils/mermaidValidation.test.ts",
+    "files": [
+      "packages/excalidraw/components/TTDDialog/utils/mermaidValidation.test.ts",
+      "packages/excalidraw/components/TTDDialog/utils/mermaidValidation.ts"
+    ],
+    "runner": "vitest-globals",
     "packages": []
   },
   "unit-expo": {
@@ -303,6 +412,17 @@
     "runner": "vitest-globals",
     "packages": []
   },
+  "unit-formbricks": {
+    "repo": "formbricks/formbricks",
+    "sha": "8244052b68fa995a38c4d41d20ee99d0f2e55522",
+    "test": "apps/web/lib/utils/strings.test.ts",
+    "files": [
+      "apps/web/lib/utils/strings.test.ts",
+      "apps/web/lib/utils/strings.ts"
+    ],
+    "runner": "vitest",
+    "packages": []
+  },
   "unit-freecodecamp": {
     "repo": "freeCodeCamp/freeCodeCamp",
     "sha": "0ecad898e64b4553ff625f9c9d7d14d642cf296b",
@@ -325,7 +445,8 @@
       "packages/gatsby/src/utils/mett.ts"
     ],
     "runner": "vitest-globals",
-    "packages": []
+    "packages": [],
+    "jestSpies": true
   },
   "unit-ghost": {
     "repo": "TryGhost/Ghost",
@@ -371,6 +492,20 @@
     "runner": "vitest",
     "packages": []
   },
+  "unit-immich": {
+    "repo": "immich-app/immich",
+    "sha": "b4b0f78a5955200a0cbb0c210abed17579f74695",
+    "test": "web/src/lib/utils/byte-units.spec.ts",
+    "files": [
+      "web/src/lib/utils/byte-units.spec.ts",
+      "web/src/lib/utils/byte-units.ts"
+    ],
+    "runner": "vitest",
+    "packages": [],
+    "imports": {
+      "#lib/*": "./web/src/lib/*"
+    }
+  },
   "unit-insomnia": {
     "repo": "Kong/insomnia",
     "sha": "95127d9f384324940383c0a86ed1d077d5701d7f",
@@ -405,7 +540,8 @@
     "runner": "vitest-globals",
     "packages": [
       "@typescript-eslint/typescript-estree@8.46.1",
-      "he@1.2.0"
+      "he@1.2.0",
+      "typescript@5.9.3"
     ]
   },
   "unit-kit": {
@@ -533,6 +669,17 @@
       "packages/commons/src/utils/templating-utils.ts"
     ],
     "runner": "node",
+    "packages": []
+  },
+  "unit-mqttx": {
+    "repo": "emqx/MQTTX",
+    "sha": "c4cd178d82870fcc083bba92afb05805004ed654",
+    "test": "cli/src/__tests__/utils/shouldRetryConnectionError.test.ts",
+    "files": [
+      "cli/src/__tests__/utils/shouldRetryConnectionError.test.ts",
+      "cli/src/utils/shouldRetryConnectionError.ts"
+    ],
+    "runner": "vitest-globals",
     "packages": []
   },
   "unit-mullvadvpn-app": {

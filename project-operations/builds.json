@@ -85,5 +85,22 @@
     "outputs": [
       "dist/index.html"
     ]
+  },
+  "build-darkreader": {
+    "repo": "darkreader/darkreader",
+    "sha": "1ab90eb5527522c72f5535a33428113e28fb4bf9",
+    "argv": [
+      "--max-old-space-size=3072",
+      "tasks/cli.js",
+      "build",
+      "--release",
+      "--chrome-mv3"
+    ],
+    "clean": [
+      "build/release"
+    ],
+    "outputs": [
+      "build/release/chrome-mv3/manifest.json"
+    ]
   }
 }
