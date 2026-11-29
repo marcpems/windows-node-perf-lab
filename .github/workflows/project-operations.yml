@@ -12,6 +12,12 @@ on:
         type: choice
         options: [release, x64-pair, matched, native-counts]
         default: release
+      architectures:
+        description: Native standard hosted runners to use
+        required: true
+        type: choice
+        options: [both, x64, arm64]
+        default: both
 permissions:
   contents: read
   actions: read
@@ -26,13 +32,15 @@ jobs:
         env:
           SHARDS: ${{ inputs.shards }}
           VARIANTS: ${{ inputs.variants }}
+          ARCHES: ${{ inputs.architectures }}
         shell: python
         run: |
           import json,os,re
           vals=json.loads(os.environ["SHARDS"])
           assert isinstance(vals,list) and 1<=len(vals)<=4
           assert all(isinstance(s,str) and re.fullmatch(r"[a-z0-9-]+(?: [a-z0-9-]+){0,14}",s) for s in vals)
-          m=[dict(arch=a,os=h,i=i,tasks=s) for a,h in [("arm64","windows-11-arm"),("x64","windows-2025")] for i,s in enumerate(vals) if os.environ["VARIANTS"]!="x64-pair" or a=="x64"]
+          m=[dict(arch=a,os=h,i=i,tasks=s) for i,s in enumerate(vals) for a,h in [("arm64","windows-11-arm"),("x64","windows-2025")] if (os.environ["VARIANTS"]!="x64-pair" or a=="x64") and os.environ["ARCHES"] in ("both",a)]
+          assert m
           with open(os.environ["GITHUB_OUTPUT"],"a") as f: print("matrix="+json.dumps({"include":m}),file=f)
   sample:
     needs: plan

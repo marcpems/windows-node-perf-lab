@@ -213,7 +213,7 @@ async function work(id) {
       const {scaleVolume,unscaleVolume}=require('./src/volume-utils.js');for(let i=0;i<=100;i++){const raw=scaleVolume(i,[50,200]);a.equal(raw,2*i);a.ok(Math.abs(unscaleVolume(raw,[50,200])-i)<1e-8);}break;
     }
     case 'feature-blockbench':{
-      require('tsx/cjs');const {BBYaml}=require('./js/util/yaml.ts');const obj=BBYaml.parse(many(240,i=>`item${i}: ${i}`).join('\n'));a.equal(obj.item239,239);break;
+      require('tsx/cjs');require('./js/util/array_util.js');const {BBYaml}=require('./js/util/yaml.ts');const obj=BBYaml.parse(many(240,i=>`item${i}: ${i}`).join('\n'));a.equal(obj.item239,239);break;
     }
     case 'webui-minifier':{
       fs.mkdirSync('third_party/node',{recursive:true});if(!fs.existsSync('third_party/node/node_modules'))fs.symlinkSync(file.resolve('node_modules'),'third_party/node/node_modules','junction');

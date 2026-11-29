@@ -4,7 +4,8 @@
     "sha": "0602f263ae3b9b0377b2614e7d86a29dbe0e8ee6",
     "test": null,
     "files": [
-      "js/util/yaml.ts"
+      "js/util/yaml.ts",
+      "js/util/array_util.js"
     ],
     "runner": "api",
     "packages": [],
