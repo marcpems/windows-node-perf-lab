@@ -47,7 +47,10 @@ jobs:
             if ((git diff --cached --name-only) -ne 'deps/v8/src/json/json-parser.cc') {throw 'unexpected parser patch'}
             if ((git rev-parse ':deps/v8/src/json/json-parser.cc') -ne 'ea13f3d309fa277eba5efc9103f50bce69475875') {throw 'wrong parser'}
           }
-          Write-Host "Resolved source tree: $(git write-tree)"
+          $expected = @{stock='af7bc087a6c9cbfd32ffe8d639775832ef7df29c';split='51e79b47bf597771855a8d069e2f13618ff40707';parser='1209dc764ab4ff80397d620eb9b7d54e9e20f27b'}
+          $actual = git write-tree
+          Write-Host "Resolved source tree: $actual"
+          if ($actual -ne $expected[$env:VARIANT]) {throw "unexpected source tree $actual"}
           git diff --cached --stat
       - name: Verify native host and Visual Studio components
         shell: pwsh
@@ -88,7 +91,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          .\Release\node.exe -e "require('node:assert/strict').equal(process.arch, process.env.ARCH); console.log(process.version, process.arch, process.versions.v8);console.log(Object.fromEntries(Object.entries(process.config.variables).filter(([k])=>/lto|pgo|temporal|asm|arch/.test(k))))"
+          .\Release\node.exe -e "require('node:assert/strict').equal(process.arch, process.env.ARCH); console.log(process.version, process.arch, process.versions.v8);console.log(Object.fromEntries(Object.entries(process.config.variables).filter(([k])=>/lto|pgo|temporal|asm|arch|snapshot|code_cache/.test(k))))"
           $pe = [IO.BinaryReader]::new([IO.File]::OpenRead("$env:SOURCE_ROOT\Release\node.exe"))
           try {$pe.BaseStream.Position=60; $offset=$pe.ReadInt32();$pe.BaseStream.Position=$offset+4; $machine=$pe.ReadUInt16()} finally {$pe.Dispose()}
           if ($machine -ne $(if ($env:ARCH -eq 'arm64') {0xaa64} else {0x8664})) {throw "PE machine $machine"}

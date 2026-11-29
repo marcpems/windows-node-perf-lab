@@ -82,7 +82,7 @@ function driver(stock, candidate, mode, outfile) {
   const binaries = bins.map(bin => ({
     sha256: crypto.createHash('sha256').update(fs.readFileSync(bin)).digest('hex'),
     config: JSON.parse(execFileSync(bin,['-p',
-      'JSON.stringify({arch:process.arch,version:process.version,v8:process.versions.v8,flags:Object.fromEntries(Object.entries(process.config.variables).filter(([k])=>/lto|pgo|temporal|asm|arch/.test(k)))})'],{encoding:'utf8'})),
+      'JSON.stringify({arch:process.arch,version:process.version,v8:process.versions.v8,flags:Object.fromEntries(Object.entries(process.config.variables).filter(([k])=>/lto|pgo|temporal|asm|arch|snapshot|code_cache/.test(k)))})'],{encoding:'utf8'})),
   }));
   assert.equal(binaries[0].config.arch,binaries[1].config.arch);
   fs.writeFileSync(outfile,JSON.stringify({ mode,host:os.cpus()[0].model,logical:os.cpus().length,
