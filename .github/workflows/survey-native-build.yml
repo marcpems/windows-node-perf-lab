@@ -6,7 +6,10 @@ on:
         description: Build only missing variants
         type: choice
         required: true
-        options: [arm-probe, arm-others, x64-parser]
+        options: [arm-probe, arm-others, x64-parser, arm-counts, x64-counts]
+      instrumentation_sha:
+        description: Immutable commit in this repository supplying diag-json (counts builds only)
+        type: string
 permissions:
   contents: read
 jobs:
@@ -14,9 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.plan == 'arm-others' && '["split","parser"]' || inputs.plan == 'x64-parser' && '["parser"]' || '["stock"]') }}
-        arch: ${{ fromJSON(inputs.plan == 'x64-parser' && '["x64"]' || '["arm64"]') }}
-        os: ${{ fromJSON(inputs.plan == 'x64-parser' && '["windows-2025"]' || '["windows-11-arm"]') }}
+        variant: ${{ fromJSON(endsWith(inputs.plan, '-counts') && '["counts"]' || inputs.plan == 'arm-others' && '["split","parser"]' || inputs.plan == 'x64-parser' && '["parser"]' || '["stock"]') }}
+        arch: ${{ fromJSON(startsWith(inputs.plan, 'x64-') && '["x64"]' || '["arm64"]') }}
+        os: ${{ fromJSON(startsWith(inputs.plan, 'x64-') && '["windows-2025"]' || '["windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     env:
@@ -25,13 +28,18 @@ jobs:
       BASE: 59888c0f8596ee0418b1080481a46566eb585a37
       SPLIT: b6255e84cec2dcb53709b68df46c789074b21054
       ORIGINAL: 26ae61067b7eac9a81ed827db08c16f90266cde1
+      SELECTOR: 583e51691359fb9ff8c4cb854eabf927a83399ee
+      INSTRUMENTATION_SHA: ${{ inputs.instrumentation_sha }}
       config_flags: --v8-disable-temporal-support
     steps:
       - name: Fetch and verify exact public inputs
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $ref = if ($env:VARIANT -eq 'split') {$env:SPLIT} else {$env:BASE}
+          $ref = if ($env:VARIANT -eq 'split') {$env:SPLIT} elseif ($env:VARIANT -eq 'counts') {
+            if ($env:INSTRUMENTATION_SHA -notmatch '^[0-9a-f]{40}$') {throw 'counts needs a full pinned instrument commit'}
+            $env:SELECTOR
+          } else {$env:BASE}
           $root = Join-Path (Split-Path -Qualifier $env:GITHUB_WORKSPACE) '\nv26'
           "SOURCE_ROOT=$root" >> $env:GITHUB_ENV
           Get-PSDrive -PSProvider FileSystem | Select-Object Name,Free
@@ -47,11 +55,27 @@ jobs:
             if ((git diff --cached --name-only) -ne 'deps/v8/src/json/json-parser.cc') {throw 'unexpected parser patch'}
             if ((git rev-parse ':deps/v8/src/json/json-parser.cc') -ne 'ea13f3d309fa277eba5efc9103f50bce69475875') {throw 'wrong parser'}
           }
-          $expected = @{stock='af7bc087a6c9cbfd32ffe8d639775832ef7df29c';split='51e79b47bf597771855a8d069e2f13618ff40707';parser='1209dc764ab4ff80397d620eb9b7d54e9e20f27b'}
+          $expected = @{stock='af7bc087a6c9cbfd32ffe8d639775832ef7df29c';split='51e79b47bf597771855a8d069e2f13618ff40707';parser='1209dc764ab4ff80397d620eb9b7d54e9e20f27b';counts='f881eb7a55a11cf3892de7742ecd6fe9056a173d'}
           $actual = git write-tree
           Write-Host "Resolved source tree: $actual"
           if ($actual -ne $expected[$env:VARIANT]) {throw "unexpected source tree $actual"}
           git diff --cached --stat
+      - uses: actions/checkout@v4
+        if: matrix.variant == 'counts'
+        with:
+          ref: ${{ inputs.instrumentation_sha }}
+          persist-credentials: false
+          sparse-checkout: diag-json
+      - name: Apply pinned diagnostic instrumentation
+        if: matrix.variant == 'counts'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD) -ne $env:INSTRUMENTATION_SHA) {throw 'wrong diagnostic source'}
+          python diag-json\instrument.py $env:SOURCE_ROOT
+          git -C $env:SOURCE_ROOT add -A
+          git -C $env:SOURCE_ROOT diff --cached --stat
+          Write-Host "Instrumented source tree: $(git -C $env:SOURCE_ROOT write-tree)"
       - name: Verify native host and Visual Studio components
         shell: pwsh
         run: |
@@ -96,6 +120,10 @@ jobs:
           try {$pe.BaseStream.Position=60; $offset=$pe.ReadInt32();$pe.BaseStream.Position=$offset+4; $machine=$pe.ReadUInt16()} finally {$pe.Dispose()}
           if ($machine -ne $(if ($env:ARCH -eq 'arm64') {0xaa64} else {0x8664})) {throw "PE machine $machine"}
           Get-FileHash .\Release\node.exe | Format-List
+      - name: Validate diagnostic reach (never time a counts build)
+        if: matrix.variant == 'counts'
+        shell: pwsh
+        run: node diag-json\validate.cjs "$env:SOURCE_ROOT\Release\node.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.arch }}-${{ matrix.variant }}
