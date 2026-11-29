@@ -3,8 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Native control build run ID in this repository
+        description: Candidate build run ID in this repository
         required: true
+        type: string
+      arm_stock_run:
+        description: Stock Arm build run ID (not used on x64)
+        default: '46251322850'
         type: string
       arch:
         description: Native runner architecture
@@ -31,7 +35,7 @@ jobs:
         if: inputs.arch == 'arm64'
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
+          run-id: ${{ inputs.arm_stock_run }}
           name: arm64-stock
           path: pair/stock
       - uses: actions/download-artifact@v4
