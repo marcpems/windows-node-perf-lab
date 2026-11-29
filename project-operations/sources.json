@@ -1140,5 +1140,22 @@
     ],
     "runner": "api",
     "operation": "Format actual English and Chinese Excalidraw catalogs with Prettier. Developer-tool workload, not an Excalidraw runtime launch."
+  },
+  "zy-templates": {
+    "repo": "Hunlongyu/ZY-Player",
+    "sha": "68fd0d0c6ae79de3d1a7400a85d704f3717e1140",
+    "files": [
+      "src/App.vue",
+      "src/components/Film.vue",
+      "src/components/Play.vue",
+      "src/components/History.vue",
+      "src/components/Setting.vue"
+    ],
+    "runner": "api",
+    "operation": "Compile five unchanged application component templates with the upstream lockfile versions of Vue and its template compiler. This is the component code-generation phase, not the failed Electron bundle.",
+    "packages": [
+      "vue@2.7.4",
+      "vue-template-compiler@2.7.4"
+    ]
   }
 }

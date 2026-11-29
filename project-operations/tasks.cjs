@@ -232,6 +232,14 @@ async function work(id) {
       const p=require('node:child_process').spawnSync(process.execPath,[tools+'/minify_js.js','--in_folder',fixtures,'--out_folder','out','foo.js','bar.js'],{encoding:'utf8',timeout:15000});if(p.status!==0)throw Error(String(p.stderr).slice(-1000));
       for(const n of ['foo','bar'])a.equal(fs.readFileSync(`out/${n}.js`,'utf8'),fs.readFileSync(`${fixtures}/${n}_expected.js`,'utf8'));break;
     }
+    case 'zy-templates':{
+      const vue=require('vue-template-compiler');let count=0;
+      for(const name of ['App','components/Film','components/Play','components/History','components/Setting']){
+        const parts=vue.parseComponent(fs.readFileSync(`src/${name}.vue`,'utf8'));a.ok(parts.template?.content);
+        const res=vue.compile(parts.template.content);a.deepEqual(res.errors,[]);a.ok(res.render.includes('_c('));count+=res.render.length;
+      }
+      a.ok(count>4000);break;
+    }
     case 'pm2':{
       process.env.PM2_HOME=file.resolve('pm2-state');const c=require('pm2/lib/Common');const doc='apps:\n'+many(40,i=>`  - name: service-${i}\n    script: worker-${i}.js`).join('\n');for(let i=0;i<25;i++)a.equal(c.parseConfig(doc,'ecosystem.yaml').apps[39].name,'service-39');break;
     }
