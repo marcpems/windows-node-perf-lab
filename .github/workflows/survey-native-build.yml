@@ -1,6 +1,12 @@
 name: Native Windows JSON build controls
 on:
   workflow_dispatch:
+    inputs:
+      plan:
+        description: Build only missing variants
+        type: choice
+        required: true
+        options: [arm-probe, arm-others, x64-parser]
 permissions:
   contents: read
 jobs:
@@ -8,11 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x64, os: windows-2025, variant: parser }
-          - { arch: arm64, os: windows-11-arm, variant: stock }
-          - { arch: arm64, os: windows-11-arm, variant: split }
-          - { arch: arm64, os: windows-11-arm, variant: parser }
+        variant: ${{ fromJSON(inputs.plan == 'arm-others' && '["split","parser"]' || inputs.plan == 'x64-parser' && '["parser"]' || '["stock"]') }}
+        arch: ${{ fromJSON(inputs.plan == 'x64-parser' && '["x64"]' || '["arm64"]') }}
+        os: ${{ fromJSON(inputs.plan == 'x64-parser' && '["windows-2025"]' || '["windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     env:
@@ -28,8 +32,11 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $ref = if ($env:VARIANT -eq 'split') {$env:SPLIT} else {$env:BASE}
-          git init -q D:\nv26
-          Set-Location D:\nv26
+          $root = Join-Path (Split-Path -Qualifier $env:GITHUB_WORKSPACE) '\nv26'
+          "SOURCE_ROOT=$root" >> $env:GITHUB_ENV
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name,Free
+          git init -q $root
+          Set-Location $root
           git config core.autocrlf false
           git fetch -q --no-tags --depth=1 https://github.com/marcpems/node.git $ref
           git checkout -q --detach FETCH_HEAD
@@ -73,22 +80,22 @@ jobs:
           }
           & $clang --version
       - name: Build native Release
-        working-directory: D:\nv26
+        working-directory: ${{ env.SOURCE_ROOT }}
         shell: cmd
         run: call vcbuild.bat %ARCH% thin-lto no-cctest openssl-no-asm
       - name: Attest output
-        working-directory: D:\nv26
+        working-directory: ${{ env.SOURCE_ROOT }}
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           .\Release\node.exe -e "require('node:assert/strict').equal(process.arch, process.env.ARCH); console.log(process.version, process.arch, process.versions.v8);console.log(Object.fromEntries(Object.entries(process.config.variables).filter(([k])=>/lto|pgo|temporal|asm|arch/.test(k))))"
-          $pe = [IO.BinaryReader]::new([IO.File]::OpenRead('D:\nv26\Release\node.exe'))
+          $pe = [IO.BinaryReader]::new([IO.File]::OpenRead("$env:SOURCE_ROOT\Release\node.exe"))
           try {$pe.BaseStream.Position=60; $offset=$pe.ReadInt32();$pe.BaseStream.Position=$offset+4; $machine=$pe.ReadUInt16()} finally {$pe.Dispose()}
           if ($machine -ne $(if ($env:ARCH -eq 'arm64') {0xaa64} else {0x8664})) {throw "PE machine $machine"}
           Get-FileHash .\Release\node.exe | Format-List
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.arch }}-${{ matrix.variant }}
-          path: D:\nv26\Release\node.exe
+          path: ${{ env.SOURCE_ROOT }}\Release\node.exe
           if-no-files-found: error
           retention-days: 30
