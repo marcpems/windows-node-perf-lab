@@ -121,9 +121,18 @@ jobs:
           if ($machine -ne $(if ($env:ARCH -eq 'arm64') {0xaa64} else {0x8664})) {throw "PE machine $machine"}
           Get-FileHash .\Release\node.exe | Format-List
       - name: Validate diagnostic reach (never time a counts build)
+        id: validate_counts
         if: matrix.variant == 'counts'
         shell: pwsh
         run: node diag-json\validate.cjs "$env:SOURCE_ROOT\Release\node.exe"
+      - name: Preserve failed validation binary for test diagnosis only
+        if: failure() && steps.validate_counts.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unvalidated-debug-only-${{ matrix.arch }}-counts
+          path: ${{ env.SOURCE_ROOT }}\Release\node.exe
+          if-no-files-found: error
+          retention-days: 2
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.arch }}-${{ matrix.variant }}
