@@ -132,10 +132,12 @@ try {
     }
   }
   if (stage !== 'verify') {
-    const keys = Object.keys(commands)
-    for (let round = 0; round < 12; ++round) {
-      const lazySlot = round < 6 ? 1 : 0
-      if (round === 0 || round === 6) {
+    const focused = stage === 'explicit-repeat'
+    const keys = focused ? ['explicit', 'pkg', 'nodeControl'] : Object.keys(commands)
+    const rounds = focused ? 24 : 12
+    for (let round = 0; round < rounds; ++round) {
+      const lazySlot = round < rounds / 2 ? 1 : 0
+      if (round === 0 || round === rounds / 2) {
         select(lazySlot)
         for (const key of keys) for (const slot of slots) run(args(slot, key))
       }
