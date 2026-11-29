@@ -1,0 +1,51 @@
+name: Windows lexical path pilot
+on:
+  push:
+    branches: [perf-win-lexical-pilot, main]
+    paths: ['survey-path/**', '.github/workflows/path-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: windows-11-arm, arch: arm64 }
+          - { host: windows-2025, arch: x64 }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: survey-path
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          architecture: ${{ matrix.arch }}
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node -e "require('node:assert/strict').equal(process.arch,'${{ matrix.arch }}')"
+          node survey-path\verify.cjs
+          $nodeDir = Split-Path (Get-Command node.exe).Source
+          $npmDir = Join-Path $nodeDir 'node_modules\npm'
+          $prefix = Join-Path $env:RUNNER_TEMP 'pinned-compiler'
+          npm.cmd install --prefix $prefix --ignore-scripts --no-audit --no-fund --save-exact typescript@5.9.3
+          node survey-path\compare.cjs $npmDir "$prefix\node_modules\typescript" results.json
+          node survey-path\profile.cjs $npmDir "$prefix\node_modules\typescript" profiles.json
+          $embedded = node -p "process.config.variables.node_use_node_snapshot"
+          if ($embedded -eq 'true') {
+            node survey-path\snapshot.cjs (Get-Command node.exe).Source $npmDir "$prefix\node_modules\typescript" snapshot.json
+          } else {
+            Write-Output 'Release binary has no embedded bootstrap snapshot; same-image comparison not applicable.'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: path-${{ matrix.arch }}
+          path: |
+            results.json
+            profiles.json
+            snapshot.json
